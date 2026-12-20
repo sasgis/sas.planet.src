@@ -9,37 +9,25 @@ object frmDebugInfo: TfrmDebugInfo
   ParentFont = True
   OldCreateOrder = False
   Position = poMainFormCenter
-  OnClose = FormClose
-  OnCreate = FormCreate
+  OnHide = FormHide
   OnShow = FormShow
   PixelsPerInch = 96
   TextHeight = 13
-  object sgrdDebugInfo: TStringGrid
+  object pctlMain: TPageControl
     Left = 0
-    Top = 29
+    Top = 0
     Width = 792
-    Height = 508
+    Height = 537
+    ActivePage = tsPerformance
     Align = alClient
-    ColCount = 10
-    DefaultColWidth = 80
-    DefaultRowHeight = 20
-    FixedColor = clWindow
-    FixedCols = 0
-    RowCount = 2
-    Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goRangeSelect, goDrawFocusSelected, goColSizing, goRowSelect]
-    PopupMenu = pmFiltering
-    TabOrder = 1
-    ColWidths = (
-      338
-      80
-      80
-      80
-      80
-      80
-      80
-      80
-      80
-      80)
+    TabOrder = 0
+    OnChange = pctlMainChange
+    object tsPerformance: TTabSheet
+      Caption = 'Performance'
+    end
+    object tsConnections: TTabSheet
+      Caption = 'Connections'
+    end
   end
   object pnlBottom: TPanel
     Left = 0
@@ -48,99 +36,37 @@ object frmDebugInfo: TfrmDebugInfo
     Height = 29
     Align = alBottom
     BevelOuter = bvNone
-    TabOrder = 2
-    object lblFiltering: TLabel
-      Left = 378
-      Top = 0
-      Width = 93
-      Height = 29
-      Hint = 'Filtering'
-      Align = alClient
-      Caption = 'Filtering'
-      Font.Charset = DEFAULT_CHARSET
-      Font.Color = clRed
-      Font.Height = -11
-      Font.Name = 'Tahoma'
-      Font.Style = []
-      ParentFont = False
-      Layout = tlCenter
-    end
-    object btnRefresh: TButton
+    TabOrder = 1
+    object chkAlphaBlend: TCheckBox
       AlignWithMargins = True
-      Left = 715
-      Top = 2
-      Width = 75
-      Height = 25
-      Margins.Left = 2
-      Margins.Top = 2
-      Margins.Right = 2
-      Margins.Bottom = 2
-      Align = alRight
-      Caption = 'Refresh'
-      TabOrder = 6
-      OnClick = btnRefreshClick
-    end
-    object btnReset: TButton
-      AlignWithMargins = True
-      Left = 2
-      Top = 2
-      Width = 75
-      Height = 25
-      Margins.Left = 2
-      Margins.Top = 2
-      Margins.Right = 2
-      Margins.Bottom = 2
+      Left = 9
+      Top = 3
+      Width = 110
+      Height = 23
+      Margins.Left = 9
       Align = alLeft
-      Caption = 'Reset'
+      Caption = 'Alpha Blend'
       TabOrder = 0
-      OnClick = btnResetClick
+      OnClick = chkAlphaBlendClick
     end
-    object btnSaveToFile: TButton
+    object chkStopCountingOnClose: TCheckBox
       AlignWithMargins = True
-      Left = 608
-      Top = 2
-      Width = 103
-      Height = 25
-      Margins.Left = 2
-      Margins.Top = 2
-      Margins.Right = 2
-      Margins.Bottom = 2
-      Align = alRight
-      Caption = 'Save to file ...'
-      TabOrder = 5
-      OnClick = btnSaveToFileClick
-    end
-    object btnCopyToClipboard: TButton
-      AlignWithMargins = True
-      Left = 473
-      Top = 2
-      Width = 131
-      Height = 25
-      Margins.Left = 2
-      Margins.Top = 2
-      Margins.Right = 2
-      Margins.Bottom = 2
-      Align = alRight
-      Caption = 'Copy to clipboard'
-      TabOrder = 4
-      OnClick = btnCopyToClipboardClick
-    end
-    object chkHideEmtyRows: TCheckBox
-      Left = 79
-      Top = 0
-      Width = 105
-      Height = 29
+      Left = 125
+      Top = 3
+      Width = 157
+      Height = 23
       Align = alLeft
-      Caption = 'Hide emty rows'
+      Caption = 'Stop Counting on Close'
       Checked = True
       State = cbChecked
       TabOrder = 1
     end
     object chkAutoRefresh: TCheckBox
-      Left = 184
-      Top = 0
+      AlignWithMargins = True
+      Left = 288
+      Top = 3
       Width = 97
-      Height = 29
+      Height = 23
       Align = alLeft
       Caption = 'Auto Refresh'
       Checked = True
@@ -148,130 +74,20 @@ object frmDebugInfo: TfrmDebugInfo
       TabOrder = 2
       OnClick = chkAutoRefreshClick
     end
-    object chkAlphaBlend: TCheckBox
-      Left = 281
-      Top = 0
-      Width = 97
-      Height = 29
-      Align = alLeft
-      Caption = 'Alpha Blend'
-      TabOrder = 3
-      OnClick = chkAlphaBlendClick
-    end
-  end
-  object pnlTop: TPanel
-    Left = 0
-    Top = 0
-    Width = 792
-    Height = 29
-    Align = alTop
-    BevelOuter = bvNone
-    Caption = 'pnlTop'
-    TabOrder = 0
-    object chkFilterByClass: TCheckBox
-      Left = 5
-      Top = 5
-      Width = 95
-      Height = 17
-      Caption = 'Filter by Class:'
-      TabOrder = 0
-      OnClick = chkFilterByClassClick
-    end
-    object edtFilter: TEdit
-      Left = 106
+    object btnRefresh: TButton
+      AlignWithMargins = True
+      Left = 390
       Top = 2
-      Width = 684
-      Height = 21
-      Align = alCustom
-      Anchors = [akLeft, akTop, akRight]
-      TabOrder = 1
-      OnChange = edtFilterChange
-    end
-  end
-  object tmrRefresh: TTimer
-    OnTimer = tmrRefreshTimer
-    Left = 200
-    Top = 496
-  end
-  object pmFiltering: TPopupMenu
-    OnPopup = pmFilteringPopup
-    Left = 232
-    Top = 496
-    object pmiCountIsGreaterOrEqual: TMenuItem
-      Caption = 'Filter by Count'
-      OnClick = pmiCountIsGreaterOrEqualClick
-    end
-    object pmiCountReset: TMenuItem
-      Caption = 'Reset'
-      Hint = 'Reset'
-      OnClick = pmiCountResetClick
-    end
-    object pmiSep1: TMenuItem
-      Caption = '-'
-    end
-    object pmiTotalIsGreaterOrEqual: TMenuItem
-      Caption = 'Filter by Total'
-      OnClick = pmiTotalIsGreaterOrEqualClick
-    end
-    object pmiTotalReset: TMenuItem
-      Caption = 'Reset'
-      Hint = 'Reset'
-      OnClick = pmiTotalResetClick
-    end
-    object pmiSep2: TMenuItem
-      Caption = '-'
-    end
-    object pmiSortBy: TMenuItem
-      Caption = 'Sort by'
-      object pmiSortByName: TMenuItem
-        AutoCheck = True
-        Caption = 'Name'
-        Checked = True
-        RadioItem = True
-        OnClick = SortByClick
-      end
-      object pmiSortByTotalCount: TMenuItem
-        Tag = 1
-        AutoCheck = True
-        Caption = 'Total Count'
-        RadioItem = True
-        OnClick = SortByClick
-      end
-      object pmiSortByTotalAvg: TMenuItem
-        Tag = 2
-        AutoCheck = True
-        Caption = 'Total Average time'
-        RadioItem = True
-        OnClick = SortByClick
-      end
-      object pmiSortByTotalTime: TMenuItem
-        Tag = 3
-        AutoCheck = True
-        Caption = 'Total Time'
-        RadioItem = True
-        OnClick = SortByClick
-      end
-      object pmiSortByUICount: TMenuItem
-        Tag = 4
-        AutoCheck = True
-        Caption = 'UI Count'
-        RadioItem = True
-        OnClick = SortByClick
-      end
-      object pmiSortByUiAvg: TMenuItem
-        Tag = 5
-        AutoCheck = True
-        Caption = 'UI Average time'
-        RadioItem = True
-        OnClick = SortByClick
-      end
-      object pmiSortByUiTime: TMenuItem
-        Tag = 6
-        AutoCheck = True
-        Caption = 'UI Time'
-        RadioItem = True
-        OnClick = SortByClick
-      end
+      Width = 75
+      Height = 25
+      Margins.Left = 2
+      Margins.Top = 2
+      Margins.Right = 2
+      Margins.Bottom = 2
+      Align = alLeft
+      Caption = 'Refresh'
+      TabOrder = 3
+      OnClick = btnRefreshClick
     end
   end
 end

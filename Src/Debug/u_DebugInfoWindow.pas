@@ -65,18 +65,14 @@ end;
 
 destructor TDebugInfoWindow.Destroy;
 begin
-  if FfrmDebugInfo <> nil then begin
-    FreeAndNil(FfrmDebugInfo);
-  end;
+  FreeAndNil(FfrmDebugInfo);
   inherited;
 end;
 
 procedure TDebugInfoWindow.Show;
 begin
-  if FfrmDebugInfo = nil then begin
-    if FInternalDebugConfig.IsShowDebugInfo then begin
-      FfrmDebugInfo := TfrmDebugInfo.Create(nil, FDebugInfoSubSystem);
-    end;
+  if (FfrmDebugInfo = nil) and FInternalDebugConfig.IsShowDebugInfo then begin
+    FfrmDebugInfo := TfrmDebugInfo.Create(nil, FDebugInfoSubSystem);
   end;
   if FfrmDebugInfo <> nil then begin
     FfrmDebugInfo.Show;
