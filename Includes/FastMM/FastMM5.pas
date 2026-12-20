@@ -1,6 +1,6 @@
 {
 
-FastMM 5.07
+FastMM 5.08
 
 Description:
   A fast replacement memory manager for Embarcadero Delphi applications that scales well across multiple threads and CPU
@@ -67,23 +67,30 @@ Usage Instructions:
   templates that may be changed/translated by the application.
 
   The optimization strategy of the memory manager may be tuned via FastMM_SetOptimizationStrategy.  It can be set to
-  favour performance, low memory usage, or a blend of both.  The default strategy is to blend the performance and low
-  memory usage goals.
+  favour performance, low memory usage, or a blend of both.  The default strategy is to favour performance.  When
+  optimizing for performance small block arena affinity is switched on, except in debug mode:  Every thread is assigned
+  a small block arena, so that threads do not contend for the same small block managers, and threads only share an arena
+  when there are more live threads than arenas (see FastMM_SetSmallBlockArenaCount).  On its first small block
+  allocation a thread is assigned the arena with the fewest live threads (the lowest numbered of them, so that threads
+  that come and go keep reusing the same few arenas).  It allocates its small blocks there, and only uses another arena
+  while its own is busy.  With the other strategies, and in debug mode, every thread tries arena 0 first.
 
   The following conditional defines are supported:
     FastMM_FullDebugMode (or FullDebugMode) - If defined then FastMM_EnterDebugMode will be called on startup so that
     the memory manager starts in debug mode.  If FastMM_FullDebugMode is defined and FastMM_DebugLibraryDynamicLoading
-    (or LoadDebugDLLDynamically) is not defined then FastMM_DebugLibraryStaticDependency is implied.
+    (or LoadDebugDLLDynamically) is not defined then FastMM_DebugLibraryStaticDependency is implied.  If the debug
+    support library is loaded dynamically and it is not available then debug mode is entered without stack traces.
 
     FastMM_FullDebugModeWhenDLLAvailable (or FullDebugModeWhenDLLAvailable) - If defined an attempt will be made to load
     the debug support library during startup.  If successful then FastMM_EnterDebugMode will be called so that the
-    memory manager starts up in debug mode.
+    memory manager starts up in debug mode.  Takes precedence over FastMM_FullDebugMode.
 
     FastMM_DebugLibraryStaticDependency - If defined there will be a static dependency on the debug support library,
-    FastMM_FullDebugMode.dll (32-bit) or FastMM_FullDebugMode64.dll (64-bit).  If FastMM_EnterDebugMode will be called
-    in the startup code and the memory manager will also be shared between an application and libraries, then it
-    may be necessary to enable this define in order to avoid DLL unload order issues during application shutdown
-    (typically manifesting as an access violation when attempting to report on memory leaks during shutdown).
+    FastMM_FullDebugMode.dll (32-bit), FastMM_FullDebugMode64.dll (64-bit) or FastMM_FullDebugModeArm64EC.dll (Windows
+    on ARM).  If FastMM_EnterDebugMode will be called in the startup code and the memory manager will also be shared
+    between an application and libraries, then it may be necessary to enable this define in order to avoid DLL unload
+    order issues during application shutdown (typically manifesting as an access violation when attempting to report on
+    memory leaks during shutdown).
     It is a longstanding issue with Windows that it is not always able to unload DLLs in the correct order during
     application shutdown when DLLs are loaded dynamically during startup.  Note that while enabling this define will
     introduce a static dependency on the debug support library, it does not actually enter debug mode by default -
@@ -97,12 +104,17 @@ Usage Instructions:
     during startup, forcing a minimum of 16 byte alignment for memory blocks.  Note that this has no effect under 64
     bit, since 16 bytes is already the minimum alignment.
 
-    FastMM_5Arenas, FastMM_6Arenas .. FastMM_16Arenas - Increases the number of arenas from the default values.  See the
-    notes for the CFastMM_SmallBlockArenaCount constant for guidance on the appropriate number of arenas.
+    FastMM_5Arenas, FastMM_6Arenas .. FastMM_16Arenas - Increases the number of arenas from the default values (8 small,
+    4 medium and 8 large block arenas).  For small blocks this is the default number of arenas
+    (CFastMM_DefaultSmallBlockArenaCount), whatever the optimization strategy.  It may be changed with
+    FastMM_SetSmallBlockArenaCount.  See the notes for the CFastMM_DefaultSmallBlockArenaCount constant for guidance on
+    the appropriate number of arenas.
 
     FastMM_DisableAutomaticInstall - Disables automatic installation of FastMM as the memory manager.  If defined then
     FastMM_Initialize should be called from application code in order to install FastMM, and FastMM_Finalize to
-    uninstall and perform the leak check (if enabled), etc.
+    uninstall and perform the leak check (if enabled), etc.  Configuration calls made before FastMM_Initialize (the
+    optimization strategy, the small block arena count, the debug mode stack trace entry count and the event log
+    filename) are reset to their defaults, so make them after it.
 
     FastMM_EnableMemoryLeakReporting (or EnableMemoryLeakReporting) - If defined then the memory leak summary and detail
     will be added to the set of events logged to file (FastMM_LogToFileEvents) and the leak summary will be added to the
@@ -116,13 +128,15 @@ Usage Instructions:
     EnableMemoryLeakReporting - if the Delphi IDE is not running then the EnableMemoryLeakReporting define is ignored.
 
     FastMM_NoMessageBoxes (or NoMessageBoxes) - Clears the set of events that will cause a message box to be displayed
-    (FastMM_MessageBoxEvents) on startup.
+    (FastMM_MessageBoxEvents) on startup, and stops ReportMemoryLeaksOnShutdown = True from adding the leak summary
+    message box on shutdown.
 
-    FastMM_ShareMM (or ShareMM) - If defined then FastMM_ShareMemoryManager will be called during startup, sharing the
-    memory manager of the module if the memory manager of another module is not already being shared.
+    FastMM_ShareMM (or ShareMM) - If defined and the module is not a library then FastMM_ShareMemoryManager will be
+    called during startup, sharing the memory manager of the module if the memory manager of another module is not
+    already being shared.  Define FastMM_ShareMMIfLibrary as well to also share the memory manager of a library.
 
-    FastMM_ShareMMIfLibrary (or ShareMMIfLibrary) - If defined and the module is not a library then the ShareMM define
-    is disabled.
+    FastMM_ShareMMIfLibrary (or ShareMMIfLibrary) - If defined together with FastMM_ShareMM then the memory manager is
+    also shared if the module is a library.  It has no effect on its own.
 
     FastMM_AttemptToUseSharedMM (or AttemptToUseSharedMM) - If defined FastMM_AttemptToUseSharedMemoryManager will be
     called during startup, switching to using the memory manager shared by another module (if there is a shared memory
@@ -138,7 +152,7 @@ Supported Compilers:
   Delphi XE3 and later
 
 Supported Platforms:
-  Windows, 32-bit and 64-bit
+  Windows, 32-bit and 64-bit, and Windows on ARM (Arm64EC)
 
 }
 
@@ -179,9 +193,9 @@ uses
 {$ifdef RequireIDEPresenceForLeakReporting} {$define FastMM_RequireIDEPresenceForLeakReporting} {$endif}
 {$ifdef NoMessageBoxes} {$define FastMM_NoMessageBoxes} {$endif}
 {$ifdef ShareMM} {$define FastMM_ShareMM} {$endif}
-{$ifdef ShareMM} {$define FastMM_ShareMMIfLibrary} {$endif}
-{$ifdef ShareMM} {$define FastMM_AttemptToUseSharedMM} {$endif}
-{$ifdef ShareMM} {$define FastMM_NeverUninstall} {$endif}
+{$ifdef ShareMMIfLibrary} {$define FastMM_ShareMMIfLibrary} {$endif}
+{$ifdef AttemptToUseSharedMM} {$define FastMM_AttemptToUseSharedMM} {$endif}
+{$ifdef NeverUninstall} {$define FastMM_NeverUninstall} {$endif}
 {$ifdef NoDebugInfo} {$define FastMM_NoDebugInfo} {$endif}
 
 {If the "FastMM_FullDebugMode" is defined then a static dependency on the debug support library is assumed, unless
@@ -226,7 +240,7 @@ dynamic loading is explicitly specified.}
 const
 
   {The current version of FastMM.  The first digit is the major version, followed by a two digit minor version number.}
-  CFastMM_Version = 507;
+  CFastMM_Version = 508;
 
   {The number of arenas for small, medium and large blocks.  Increasing the number of arenas decreases the likelihood
   of thread contention happening (when the number of threads inside a GetMem call is greater than the number of arenas),
@@ -235,64 +249,84 @@ const
   of arenas is usually somewhere between 0.5x and 1x the number of threads.  Large block arenas are cheaper in both
   performance and memory usage than small and medium block arenas, so typically more large block arenas are used.  If
   you suspect that thread contention may be dragging down performance, inspect the FastMM_...BlockThreadContentionCount
-  variables - if their numbers are high then an increase in the number of arenas will reduce thread contention.}
+  variables - if their numbers are high then an increase in the number of arenas will reduce thread contention.  When
+  the optimization strategy is mmosOptimizeForSpeed small block arena affinity is switched on, except in debug mode (see
+  FastMM_GetMem):  Every thread is assigned a small block arena, so small blocks are allocated without contention by as
+  many threads at a time as there are small block arenas.  Threads share arenas when there are more of them, even if the
+  contention counts stay low, and threads that share an arena slow each other down a great deal:  An application in
+  which more threads allocate at the same time should raise the number of small block arenas, for example to the number
+  of logical CPUs (System.CPUCount).  CFastMM_DefaultSmallBlockArenaCount is the default number of small block arenas,
+  whatever the optimization strategy, and the number may be changed at any time with FastMM_SetSmallBlockArenaCount.}
 {$if defined(FastMM_16Arenas)}
-  CFastMM_SmallBlockArenaCount = 16;
+  CFastMM_DefaultSmallBlockArenaCount = 16;
   CFastMM_MediumBlockArenaCount = 16;
   CFastMM_LargeBlockArenaCount = 16;
 {$elseif defined(FastMM_15Arenas)}
-  CFastMM_SmallBlockArenaCount = 15;
+  CFastMM_DefaultSmallBlockArenaCount = 15;
   CFastMM_MediumBlockArenaCount = 15;
   CFastMM_LargeBlockArenaCount = 15;
 {$elseif defined(FastMM_14Arenas)}
-  CFastMM_SmallBlockArenaCount = 14;
+  CFastMM_DefaultSmallBlockArenaCount = 14;
   CFastMM_MediumBlockArenaCount = 14;
   CFastMM_LargeBlockArenaCount = 14;
 {$elseif defined(FastMM_13Arenas)}
-  CFastMM_SmallBlockArenaCount = 13;
+  CFastMM_DefaultSmallBlockArenaCount = 13;
   CFastMM_MediumBlockArenaCount = 13;
   CFastMM_LargeBlockArenaCount = 13;
 {$elseif defined(FastMM_12Arenas)}
-  CFastMM_SmallBlockArenaCount = 12;
+  CFastMM_DefaultSmallBlockArenaCount = 12;
   CFastMM_MediumBlockArenaCount = 12;
   CFastMM_LargeBlockArenaCount = 12;
 {$elseif defined(FastMM_11Arenas)}
-  CFastMM_SmallBlockArenaCount = 11;
+  CFastMM_DefaultSmallBlockArenaCount = 11;
   CFastMM_MediumBlockArenaCount = 11;
   CFastMM_LargeBlockArenaCount = 11;
 {$elseif defined(FastMM_10Arenas)}
-  CFastMM_SmallBlockArenaCount = 10;
+  CFastMM_DefaultSmallBlockArenaCount = 10;
   CFastMM_MediumBlockArenaCount = 10;
   CFastMM_LargeBlockArenaCount = 10;
 {$elseif defined(FastMM_9Arenas)}
-  CFastMM_SmallBlockArenaCount = 9;
+  CFastMM_DefaultSmallBlockArenaCount = 9;
   CFastMM_MediumBlockArenaCount = 9;
   CFastMM_LargeBlockArenaCount = 9;
 {$elseif defined(FastMM_8Arenas)}
-  CFastMM_SmallBlockArenaCount = 8;
+  CFastMM_DefaultSmallBlockArenaCount = 8;
   CFastMM_MediumBlockArenaCount = 8;
   CFastMM_LargeBlockArenaCount = 8;
 {$elseif defined(FastMM_7Arenas)}
-  CFastMM_SmallBlockArenaCount = 7;
+  CFastMM_DefaultSmallBlockArenaCount = 8;
   CFastMM_MediumBlockArenaCount = 7;
   CFastMM_LargeBlockArenaCount = 8;
 {$elseif defined(FastMM_6Arenas)}
-  CFastMM_SmallBlockArenaCount = 6;
+  CFastMM_DefaultSmallBlockArenaCount = 8;
   CFastMM_MediumBlockArenaCount = 6;
   CFastMM_LargeBlockArenaCount = 8;
 {$elseif defined(FastMM_5Arenas)}
-  CFastMM_SmallBlockArenaCount = 5;
+  CFastMM_DefaultSmallBlockArenaCount = 8;
   CFastMM_MediumBlockArenaCount = 5;
   CFastMM_LargeBlockArenaCount = 8;
 {$else}
   {Default values - typically performs fine up to 8 simultaneous threads.}
-  CFastMM_SmallBlockArenaCount = 4;
+  CFastMM_DefaultSmallBlockArenaCount = 8;
   CFastMM_MediumBlockArenaCount = 4;
   CFastMM_LargeBlockArenaCount = 8;
 {$endif}
 
-  {The default name of the debug support library.}
-  CFastMM_DefaultDebugSupportLibraryName = {$ifndef 64Bit}'FastMM_FullDebugMode.dll'{$else}'FastMM_FullDebugMode64.dll'{$endif};
+  {The most small block arenas there can be (see FastMM_SetSmallBlockArenaCount).  The managers of this many arenas are
+  declared, but only those of the arenas that are set up are written to, so the rest never take up physical memory.}
+  CFastMM_MaxSmallBlockArenaCount = 64;
+
+  {The default name of the debug support library.  Windows on ARM (Arm64EC) applications can load the x64 library, but
+  its stack tracing assumes x64 code, so they need a library of their own.}
+{$ifdef CPUARM64}
+  CFastMM_DefaultDebugSupportLibraryName = 'FastMM_FullDebugModeArm64EC.dll';
+{$else}
+  {$ifdef 64Bit}
+  CFastMM_DefaultDebugSupportLibraryName = 'FastMM_FullDebugMode64.dll';
+  {$else}
+  CFastMM_DefaultDebugSupportLibraryName = 'FastMM_FullDebugMode.dll';
+  {$endif}
+{$endif}
 
 type
 
@@ -415,6 +449,9 @@ type
     ArenaIndex: Byte;
     {The type of block}
     BlockType: TFastMM_WalkAllocatedBlocksBlockType;
+    {For small blocks and small block spans:  The index of the small block type (the small block manager in the arena)
+    that the block belongs to.  0 for other block types.}
+    SmallBlockTypeIndex: Byte;
     {True if the block is free, False if it is in use}
     BlockIsFree: Boolean;
     {--------Medium block spans only-------}
@@ -440,6 +477,10 @@ type
 
   TFastMM_MinimumAddressAlignment = (maa8Bytes, maa16Bytes, maa32Bytes, maa64Bytes);
   TFastMM_MinimumAddressAlignmentSet = set of TFastMM_MinimumAddressAlignment;
+
+  {Options that may be enabled in debug mode.}
+  TFastMM_DebugModeOption = (dmoNeverFreeSmallBlockSpans, dmoNeverMergeFreeMediumBlocks);
+  TFastMM_DebugModeOptions = set of TFastMM_DebugModeOption;
 
   {The formats in which text files (e.g. the event log) may be written.  Controlled via the FastMM_TextFileEncoding
   variable.}
@@ -550,12 +591,13 @@ function FastMM_ProcessAllPendingFrees: Boolean;
 {Walks the block types indicated by the AWalkBlockTypes set, calling ACallBack for each allocated block.  If
 AWalkBlockTypes = [] then all block types is assumed.  Note that pending free blocks are treated as used blocks for the
 purpose of the AWalkUsedBlocksOnly parameter.  Call FastMM_ProcessAllPendingFrees first in order to process all pending
-frees if this is a concern.  ALockTimeoutMilliseconds is the maximum number of millseconds that FastMM_WalkBlocks will
-wait to acquire a lock on an arena, skipping the arena if it is unable to do so.  Specify AMinimumAllocationGroup and
-AMaximumAllocationGroup to walk only blocks in the specified allocation group range (see FastMM_CurrentAllocationGroup).
-Note that only blocks that were allocated in debug mode are linked to an allocation group, other blocks are treated as
-having an allocation group of 0.  Returns True if all blocks were walked successfully, False if one or more arenas were
-skipped due to a lock timeout.}
+frees if this is a concern.  ALockTimeoutMilliseconds is the maximum total number of milliseconds that FastMM_WalkBlocks
+will wait for other threads to release the locks on arenas:  Once it has been used up, an arena (or a small block span)
+that is locked is skipped without waiting (0 = no waiting).  Specify AMinimumAllocationGroup and AMaximumAllocationGroup
+to walk only blocks in the specified allocation group range (see FastMM_CurrentAllocationGroup).  Note that only blocks
+that were allocated in debug mode are linked to an allocation group, other blocks are treated as having an allocation
+group of 0.  Returns True if all blocks were walked successfully, False if one or more arenas or small block spans were
+skipped because they were locked.}
 function FastMM_WalkBlocks(ACallBack: TFastMM_WalkBlocksCallback; AWalkBlockTypes: TFastMM_WalkBlocksBlockTypes = [];
   AWalkUsedBlocksOnly: Boolean = True; AUserData: Pointer = nil; ALockTimeoutMilliseconds: Cardinal = 1000;
   AMinimumAllocationGroup: Cardinal = 0; AMaximumAllocationGroup: Cardinal = $ffffffff): Boolean;
@@ -574,8 +616,8 @@ checking for corruption of the debug header, footer, and in the case of freed bl
 modified after the block was freed.  If a corruption is encountered an error message will be logged and/or displayed
 (as per the error logging configuration) and an invalid pointer exception will be raised.  This is a function that
 always returns True (unless an exception is raised), so may be used in a debug watch to scan blocks every time the
-debugger stops on a breakpoint, etc.  ALockTimeoutMilliseconds is the maximum wait time for another thread to release
-a lock on a block before the block is skipped (0 = no waiting).}
+debugger stops on a breakpoint, etc.  ALockTimeoutMilliseconds is the maximum total time to wait for other threads to
+release locks, after which locked blocks are skipped (0 = no waiting).}
 function FastMM_ScanDebugBlocksForCorruption(ALockTimeoutMilliseconds: Cardinal = 50): Boolean;
 
 {Returns the number of bytes of address space that is currently either committed or reserved by FastMM.  This includes
@@ -584,38 +626,48 @@ FastMM_SetMemoryUsageLimit call.}
 function FastMM_GetCurrentMemoryUsage: NativeUInt;
 
 {Returns a THeapStatus structure with information about the current memory usage.  Note that this call requires walking
-of the entire memory pool and is thus very expensive.  ALockTimeoutMilliseconds is the maximum wait time for another
-thread to release a lock on a block before the block is skipped (0 = no waiting).}
-function FastMM_GetHeapStatus(ALockTimeoutMilliseconds: Cardinal = 50): THeapStatus;
+of the entire memory pool and is thus very expensive.  ALockTimeoutMilliseconds is the maximum total time to wait for
+other threads to release locks, after which locked blocks are skipped (0 = no waiting).  The second version also sets
+AAllBlocksWalked to True if all blocks were walked, or False if blocks were skipped due to a lock timeout, i.e. if the
+result is incomplete.}
+function FastMM_GetHeapStatus(ALockTimeoutMilliseconds: Cardinal = 50): THeapStatus; overload;
+function FastMM_GetHeapStatus(ALockTimeoutMilliseconds: Cardinal; var AAllBlocksWalked: Boolean): THeapStatus; overload;
 
 {Returns the number of allocated bytes, the number of overhead bytes (wastage due to management structures and internal
 fragmentation), as well as the efficiency percentage.  The efficiency percentage is the total allocated bytes divided
 by the total address space committed (whether in use or reserved for future use) multiplied by 100.  Note that freed
 blocks not yet released to the operating system are included in the overhead, which differs from FastMM_GetHeapStatus
 that exposes freed blocks in separate fields.  Note that this call requires walking of the entire memory pool and is
-thus very expensive.  ALockTimeoutMilliseconds is the maximum wait time for another thread to release a lock on a block
-before the block is skipped (0 = no waiting).}
-function FastMM_GetUsageSummary(ALockTimeoutMilliseconds: Cardinal = 50): TFastMM_UsageSummary;
+thus very expensive.  ALockTimeoutMilliseconds is the maximum total time to wait for other threads to release locks,
+after which locked blocks are skipped (0 = no waiting).  The second version also sets AAllBlocksWalked to True if all
+blocks were walked, or False if blocks were skipped due to a lock timeout, i.e. if the result is incomplete.}
+function FastMM_GetUsageSummary(ALockTimeoutMilliseconds: Cardinal = 50): TFastMM_UsageSummary; overload;
+function FastMM_GetUsageSummary(ALockTimeoutMilliseconds: Cardinal;
+  var AAllBlocksWalked: Boolean): TFastMM_UsageSummary; overload;
 
-{Returns a detailed breakdown of the memory usage by block sze.}
-procedure FastMM_GetMemoryManagerState(var AMemoryManagerState: TFastMM_MemoryManagerState;
-  ALockTimeoutMilliseconds: Cardinal = 50);
+{Returns a detailed breakdown of the memory usage by block sze.  Returns True if all blocks were walked, False if
+blocks were skipped due to a lock timeout, i.e. if the breakdown is incomplete.}
+function FastMM_GetMemoryManagerState(var AMemoryManagerState: TFastMM_MemoryManagerState;
+  ALockTimeoutMilliseconds: Cardinal = 50): Boolean;
 
 {Gets the state of every 64K block in lower 4GB of the address space.  (This covers the entire address space under
-32-bit.)}
-procedure FastMM_GetMemoryMap(var AMemoryMap: TMemoryMap; ALockTimeoutMilliseconds: Cardinal = 50);
+32-bit.)  Returns True if all blocks were walked, False if blocks were skipped due to a lock timeout, i.e. if the map
+is incomplete.}
+function FastMM_GetMemoryMap(var AMemoryMap: TMemoryMap; ALockTimeoutMilliseconds: Cardinal = 50): Boolean;
 
 {Writes a log file containing a summary of the memory manager state and a list of allocated blocks grouped by class,
 returning True on success.  The file will be saved in the encoding specified by FastMM_TextFileEncoding.  If
 ATruncateFile = True then the existing content of the file is deleted before writing the new log.
-ALockTimeoutMilliseconds is the maximum amount of time to wait for a lock on a manager to be released, before it is
-skipped (0 = no waiting).  The range specified by AAddUsageInAllocationGroupsFrom and AAddUsageInAllocationGroupsUpTo
-limits which blocks are counted towards the usage report by filtering on their associated allocation group (see
-FastMM_CurrentAllocationGroup).  In order to log the difference in usage between two allocation group ranges, specify a
-valid range for ASubtractUsageInAllocationGroupsFrom and ASubtractUsageInAllocationGroupsUpTo - this will cause the
-memory pool to be walked a second time, with all usage in this allocation group range subtracted from the usage logged
-during the first pass.  Note that only blocks that were allocated in debug mode are linked to an allocation group, other
-blocks are treated as having an allocation group of 0.}
+ALockTimeoutMilliseconds is the maximum total time that every walk of the memory pool waits for other threads to release
+locks, after which locked blocks are skipped (0 = no waiting).  The range specified by AAddUsageInAllocationGroupsFrom
+and AAddUsageInAllocationGroupsUpTo limits which blocks are counted towards the usage report by filtering on their
+associated allocation group (see FastMM_CurrentAllocationGroup).  In order to log the difference in usage between two
+allocation group ranges, specify a valid range for ASubtractUsageInAllocationGroupsFrom and
+ASubtractUsageInAllocationGroupsUpTo - this will cause the memory pool to be walked a second time, with all usage in
+this allocation group range subtracted from the usage logged during the first pass.  Note that only blocks that were
+allocated in debug mode are linked to an allocation group, other blocks are treated as having an allocation group of 0.
+If blocks were skipped due to a lock timeout, the log starts with FastMM_LogStateToFileTemplate_IncompleteWarning,
+since the usage it shows is then incomplete.}
 function FastMM_LogStateToFile(APFilename: PWideChar; APAdditionalDetails: PWideChar = nil;
   ATruncateFile: Boolean = True; ASortOrder: TFastMM_LogStateToFile_SortOrder = soDescendingTotalMemoryUsage;
   ALockTimeoutMilliseconds: Cardinal = 50; AAddUsageInAllocationGroupsFrom: Cardinal = 0;
@@ -650,9 +702,26 @@ function FastMM_Finalize: Boolean;
 function FastMM_GetInstallationState: TFastMM_MemoryManagerInstallationState;
 
 {Gets/sets the optimization strategy for the memory manager.  FastMM can be optimized for maximum performance, low
-memory usage or a blend of the two.}
+memory usage or a blend of the two.  The default is mmosOptimizeForSpeed.  Only mmosOptimizeForSpeed switches small
+block arena affinity on, which assigns every thread a small block arena (see the notes at the top of this unit), except
+while debug mode is active.  The strategy may be changed at any time.  Changing it does not change the number of small
+block arenas (see FastMM_SetSmallBlockArenaCount).}
 procedure FastMM_SetOptimizationStrategy(AStrategy: TFastMM_MemoryManagerOptimizationStrategy);
 function FastMM_GetCurrentOptimizationStrategy: TFastMM_MemoryManagerOptimizationStrategy;
+
+{Gets/sets the number of small block arenas.  ACount is limited to the range 1 to CFastMM_MaxSmallBlockArenaCount, and
+the default is CFastMM_DefaultSmallBlockArenaCount.  The number does not depend on the optimization strategy:  An
+application that changes the strategy may want to change the number too.  The number may be changed at any time.
+
+With mmosOptimizeForSpeed small block arena affinity is switched on, except in debug mode:  On its first small block
+allocation a thread is assigned the arena with the fewest live threads, so threads only share arenas when there are more
+of them than arenas.  Threads that allocate at the same time from the same arena slow each other down considerably, so
+an application in which more threads than arenas allocate at the same time should raise the number, for example to the
+number of logical CPUs (System.CPUCount).  Threads that already have an arena beyond ACount keep it, so lowering the
+number of arenas only takes full effect when those threads end.  With the other strategies, and in debug mode, every
+thread starts at arena 0, and uses the others when arena 0 is busy or out of blocks.}
+procedure FastMM_SetSmallBlockArenaCount(ACount: Integer);
+function FastMM_GetSmallBlockArenaCount: Integer;
 
 {Call FastMM_EnterMinimumAddressAlignment to request that all subsequent allocated blocks are aligned to the specified
 minimum.  Call FastMM_ExitMinimumAddressAlignment to rescind a prior request.  Requests for coarser alignments have
@@ -678,53 +747,70 @@ function FastMM_GetMemoryUsageLimit: NativeUInt;
 
 {Attempts to load the debug support library specified by FastMM_DebugSupportLibraryName.  On success it will set the
 FastMM_GetStackTrace and FastMM_ConvertStackTraceToText handlers to point to the routines in the debug library, provided
-alternate handlers have not yet been assigned by the application.  Returns True if the library was loaded successfully,
-or was already loaded successfully prior to this call.  FastMM_EnterDebugMode will call FastMM_LoadDebugSupportLibrary
-the first time it is called, unless the debug support library has already been loaded or handlers for both
-FastMM_GetStackTrace and FastMM_ConvertStackTraceToText have been set by the application.}
+alternate handlers have not yet been assigned by the application.  The stack trace text comes from the library's
+LogStackTraceW routine, which produces Unicode text, if it has one (version 1.74 and later).  Otherwise it comes from
+its legacy LogStackTrace routine, whose ANSI text is converted from the system code page, so that characters outside
+the code page are lost.  Returns True if the library was loaded successfully, or was already loaded successfully prior
+to this call.  FastMM_EnterDebugMode will call FastMM_LoadDebugSupportLibrary the first time it is called, unless the
+debug support library has already been loaded or handlers for both FastMM_GetStackTrace and
+FastMM_ConvertStackTraceToText have been set by the application.}
 function FastMM_LoadDebugSupportLibrary: Boolean;
 {Frees the debug support library, pointing the stack trace handlers currently using the debug support library back to
-the default no-op handlers.}
+the default no-op handlers.  Calls into the library that are already in progress are not waited for, so this must not
+be called while other threads may be capturing or logging stack traces, e.g. by allocating or freeing blocks in debug
+mode.}
 function FastMM_FreeDebugSupportLibrary: Boolean;
 
 {Enters/exits debug mode.  Calls may be nested, in which case debug mode is only exited when the number of
 FastMM_ExitDebugMode calls equal the number of FastMM_EnterDebugMode calls.  In debug mode extra metadata is logged
 before and after the user data in the block, and extra checks are performed in order to catch common programming
-errors.  Returns True on success, False if this memory manager instance is not currently installed or the installed
-memory manager has changed.  Note that debug mode comes with a severe performance penalty, and due to the extra
-metadata all blocks that are allocated while debug mode is active will use significantly more address space.}
+errors.  Returns True if the mode was changed successfully, False if this memory manager instance is not currently
+installed or the installed memory manager has changed.  Important notes:
+  1) The internal counter is updated regardless of the return value of FastMM_EnterDebugMode and FastMM_ExitDebugMode,
+  so always match the number of FastMM_EnterDebugMode and FastMM_ExitDebugMode calls inside a block of code to ensure
+  that the mode is restored to the previous state on exit.  (This also means it is safe to ignore the return value.)
+  2) Debug mode comes with a severe performance penalty, and due to the extra metadata all blocks that are allocated
+  while debug mode is active will use significantly more address space.}
 function FastMM_EnterDebugMode: Boolean;
 function FastMM_ExitDebugMode: Boolean;
 {Returns True if debug mode is currently active, i.e. FastMM_EnterDebugMode has been called more times than
-FastMM_ExitDebugMode.}
+FastMM_ExitDebugMode and the last Enter/Exit call was successful (i.e. returned True).}
 function FastMM_DebugModeActive: Boolean;
+
+{Gets and sets the options that should apply when debug mode is active, i.e. FastMM_DebugModeActive = True.  The initial
+default is [dmoNeverFreeSmallBlockSpans, dmoNeverMergeFreeMediumBlocks].  If memory usage is excessive when debug mode
+is enabled consider removing the dmoNeverMergeFreeMediumBlocks option, and if that is not sufficient to reduce memory
+pressure then the dmoNeverFreeSmallBlockSpans option as well.}
+function FastMM_GetDebugModeOptions: TFastMM_DebugModeOptions;
+procedure FastMM_SetDebugModeOptions(ADebugModeOptions: TFastMM_DebugModeOptions);
 
 {Enables/disables the erasure of the content of newly allocated blocks.  Calls may be nested, in which case erasure is
 only disabled when the number of FastMM_EndEraseAllocatedBlockContent calls equal the number of
-FastMM_BeginEraseAllocatedBlockContent calls.  When enabled the content of all newly allocated blocks is filled with the
-debug pattern $90909090 before being passed to the application.  This may help catch application bugs involving the use
-of uninitialized memory.  Note that this is a subset of the debug mode functionality, and is implicitly enabled
-in debug mode.}
+FastMM_BeginEraseAllocatedBlockContent calls.  Note that the internal nested call counter is updated even if these
+functions return False.  When enabled the content of all newly allocated blocks is filled with the debug pattern
+$90909090 before being passed to the application.  This may help catch application bugs involving the use of
+uninitialized memory.  It is a subset of the debug mode functionality, and is implicitly enabled in debug mode.}
 function FastMM_BeginEraseAllocatedBlockContent: Boolean;
 function FastMM_EndEraseAllocatedBlockContent: Boolean;
 {Returns True if newly allocated blocks are currently erased, i.e. FastMM_BeginEraseAllocatedBlockContent has been
-called more times than FastMM_EndEraseAllocatedBlockContent.}
+called more times than FastMM_EndEraseAllocatedBlockContent and the last Begin/End call was successful (i.e. returned
+True).}
 function FastMM_EraseAllocatedBlockContentActive: Boolean;
 
 {Enables/disables the erasure of the content of freed blocks.  Calls may be nested, in which case erasure is only
 disabled when the number of FastMM_EndEraseFreedBlockContent calls equal the number of
-FastMM_BeginEraseFreedBlockContent calls.  When enabled the content of all freed blocks is filled with the debug pattern
-$80808080 before being returned to the memory pool.  This is useful for security purposes, and may also help catch "use
-after free" programming errors.  Note that this is a subset of the debug mode functionality, and is implicitly enabled
-in debug mode.}
+FastMM_BeginEraseFreedBlockContent calls.  Note that the internal nested call counter is updated even if these functions
+return False.  When enabled the content of all freed blocks is filled with the debug pattern $80808080 before being
+returned to the memory pool.  This is useful for security purposes, and may also help catch "use after free" programming
+errors.  It is a subset of the debug mode functionality, and is implicitly enabled in debug mode.}
 function FastMM_BeginEraseFreedBlockContent: Boolean;
 function FastMM_EndEraseFreedBlockContent: Boolean;
 {Returns True if free blocks are currently erased on free, i.e. FastMM_BeginEraseFreedBlockContent has been called more
-times than FastMM_EndEraseFreedBlockContent.}
+times than FastMM_EndEraseFreedBlockContent and the last Begin/End call was successful (i.e. returned True).}
 function FastMM_EraseFreedBlockContentActive: Boolean;
 
 {Gets/sets the depth of allocation and free stack traces in debug mode.  The minimum stack trace depth is 0, and the
-maximum is CFastMM_MaximumStackTraceEntryCount.}
+maximum is CFastMM_StackTrace_MaximumEntryCount.}
 function FastMM_GetDebugModeStackTraceEntryCount: Byte;
 procedure FastMM_SetDebugModeStackTraceEntryCount(AStackTraceEntryCount: Byte);
 
@@ -803,7 +889,8 @@ var
   to relinquish the thread's timeslice during a GetMem or ReallocMem call. (FreeMem frees can always be deferred, so
   will never cause a thread contention).  If these numbers are excessively high then it is an indication that the number
   of small, medium and/or large block arenas are insufficient for the number of application threads and should be
-  increased.  (The CFastMM_SmallBlockArenaCount, CFastMM_MediumBlockArenaCount and CFastMM_LargeBlockArenaCount constants.)}
+  increased.  (FastMM_SetSmallBlockArenaCount, and the CFastMM_DefaultSmallBlockArenaCount,
+  CFastMM_MediumBlockArenaCount and CFastMM_LargeBlockArenaCount constants.)}
   FastMM_SmallBlockThreadContentionCount: Cardinal;
   FastMM_MediumBlockThreadContentionCount: Cardinal;
   FastMM_LargeBlockThreadContentionCount: Cardinal;
@@ -814,7 +901,7 @@ var
   FastMM_TextFileEncoding: TFastMM_TextFileEncoding;
 
   {Messages contain numeric tokens that will be substituted.  The available tokens are:
-    0: A blank string (invalid token IDs will also translate to this)
+    0: A blank string (invalid token IDs, and tokens containing anything other than digits, will also translate to this)
     1: The current date in yyyy-mm-dd format.
     2: The current time in HH:nn:ss format.
     3: Block size in bytes
@@ -842,6 +929,7 @@ var
     24: The stack trace for a virtual method call on a freed object
     25: The date when the block was allocated.
     26: The time when the block was allocated.
+    27: FastMM_MemoryLeakSummaryMessage_IncompleteWarning if the memory leak check skipped blocks, otherwise blank.
   }
 
   {This entry precedes every entry in the event log.}
@@ -867,12 +955,21 @@ var
     + 'Current memory dump of {10} bytes starting at pointer address {11}:'#13#10
     + '{12}'#13#10'{13}'#13#10;
   FastMM_MemoryLeakSummaryMessage_LeakDetailNotLogged: PWideChar = 'This application has leaked memory. '
-    + 'The leaks ordered by size are:'#13#10'{14}'#13#10;
+    + 'The leaks ordered by size are:'#13#10'{14}'#13#10'{27}';
   FastMM_MemoryLeakSummaryMessage_LeakDetailLoggedToEventLog: PWideChar = 'This application has leaked memory. '
-    + 'The leaks ordered by size are:'#13#10'{14}'#13#10#13#10
+    + 'The leaks ordered by size are:'#13#10'{14}'#13#10'{27}'#13#10
     + 'Memory leak detail was logged to {16}'#13#10;
   FastMM_MemoryLeakMessageBoxCaption: PWideChar = 'Unexpected Memory Leak';
-  {Attempts to free or reallocate a debug block that has alredy been freed.}
+  {The memory leak check skips blocks that it cannot lock within its lock timeout (because a thread that was ended
+  while it held the lock never released it, for example), so it may not find all leaks.  The leak summary then includes
+  this warning (token 27).  If no leaks were found in the blocks that were checked, the incomplete check is reported
+  with FastMM_MemoryLeakCheckIncompleteMessage instead of the leak summary.}
+  FastMM_MemoryLeakSummaryMessage_IncompleteWarning: PWideChar = #13#10'*** Warning:  Some blocks could not be locked '
+    + 'within the lock timeout and were skipped, so there may be more leaks than are listed. ***'#13#10;
+  FastMM_MemoryLeakCheckIncompleteMessage: PWideChar = 'No memory leaks were found, but some blocks could not be '
+    + 'locked within the lock timeout and were skipped, so the memory leak check is incomplete.'#13#10;
+  FastMM_MemoryLeakCheckIncompleteMessageBoxCaption: PWideChar = 'Memory Leak Check Incomplete';
+  {Attempts to free or reallocate a debug block that has already been freed.}
   FastMM_DebugBlockDoubleFree: PWideChar = 'An attempt was made to free a block that has already been freed.'#13#10#13#10
     + 'The block size is {3}.'#13#10#13#10
     + 'The block was allocated on {25} {26} by thread {4}, and the stack trace (return addresses) at the time was:'
@@ -941,6 +1038,14 @@ var
     + '{20}% Efficiency'#13#10#13#10
     + 'Usage Detail:'#13#10;
   FastMM_LogStateToFileTemplate_UsageDetail: PWideChar = '{21} bytes: {8} x {22} ({23} bytes avg.)'#13#10;
+  FastMM_LogStateToFileTemplate_IncompleteWarning: PWideChar = '*** Warning:  Some blocks could not be locked within the '
+    + 'lock timeout and were skipped, so the usage below is incomplete. ***'#13#10#13#10;
+
+  {The Unicode stack trace to text conversion routine (LogStackTraceW) from the FastMM_FullDebugMode support DLL.  This
+  will only be set if the support DLL is loaded and has it (version 1.74 and later):  Older versions only have the
+  legacy routine, which produces ANSI text.  It is looked up at runtime even with
+  FastMM_DebugLibraryStaticDependency, so that an older support DLL can still be used.}
+  DebugLibrary_LogStackTraceW: TFastMM_ConvertStackTraceToText;
 
 {$ifndef FastMM_DebugLibraryStaticDependency}
   {The stack trace routines from the FastMM_FullDebugMode support DLL.  These will only be set if the support DLL is
@@ -948,7 +1053,8 @@ var
   DebugLibrary_GetRawStackTrace: TFastMM_GetStackTrace;
   DebugLibrary_GetFrameBasedStackTrace: TFastMM_GetStackTrace;
   {The legacy stack trace to text conversion routine from the FastMM_FullDebugMode support DLL.  This will only be set
-  if the support DLL is loaded.  This is used by the FastMM_DebugLibrary_LegacyLogStackTrace_Wrapper function.}
+  if the support DLL is loaded.  This is used by the FastMM_DebugLibrary_LegacyLogStackTrace_Wrapper function, if the
+  support DLL does not have LogStackTraceW.}
   DebugLibrary_LogStackTrace_Legacy: TFastMM_LegacyConvertStackTraceToText;
 {$else}
 procedure DebugLibrary_GetRawStackTrace(APReturnAddresses: PNativeUInt; AMaxDepth, ASkipFrames: Cardinal);
@@ -1126,6 +1232,7 @@ const
   CEventLogTokenVirtualMethodCallOnFreedObject = 24;
   CEventLogTokenAllocationDate = 25;
   CEventLogTokenAllocationTime = 26;
+  CEventLogTokenIncompleteLeakCheckWarning = 27;
 
   CStateLogTokenAllocatedKB = 18;
   CStateLogTokenOverheadKB = 19;
@@ -1171,7 +1278,7 @@ const
   protection is set at the page level.}
   CVirtualMemoryPageSize = 4096;
 
-  CCopyrightMessage: PAnsiChar = 'FastMM (c) 2004 - 2021 Pierre le Riche';
+  CCopyrightMessage: PAnsiChar = 'FastMM (c) 2004 - 2026 Pierre le Riche';
 
 type
 
@@ -1182,6 +1289,10 @@ type
 
   TMoveProc = procedure(const ASource; var ADest; ACount: NativeInt);
 
+  {An offset with an ABA counter, for lock-free compare-and-swap operations.  Where the two halves are read separately
+  (32-bit code) the counter must be read first:  An offset read first could belong to the previous sequential feed span
+  while the counter and the span read after it belong to a new one, and if the new span starts at the same offset the
+  compare-and-swap would then succeed with the previous span.  64-bit code reads both halves in one operation.}
   TIntegerWithABACounter = record
     case Integer of
       0: (IntegerAndABACounter: Int64);
@@ -1270,7 +1381,7 @@ type
   TSmallBlockArena = array[0..CSmallBlockTypeCount - 1] of TSmallBlockManager;
   PSmallBlockArena = ^TSmallBlockArena;
 
-  TSmallBlockArenas = array[0..CFastMM_SmallBlockArenaCount - 1] of TSmallBlockArena;
+  TSmallBlockArenas = array[0..CFastMM_MaxSmallBlockArenaCount - 1] of TSmallBlockArena;
 
   {This is always 64 bytes in size in order to ensure proper alignment of small blocks under all circumstances.}
   TSmallBlockSpanHeader = packed record
@@ -1531,7 +1642,7 @@ type
     function Equals(Obj: TObject): Boolean; override;
     function GetHashCode: Integer; override;
     function ToString: string; override;
-    function SafeCallException(ExceptObject: TObject; ExceptAddr: Pointer): HResult; override;
+    function SafeCallException(ExceptObject: TObject; ExceptAddr: Pointer): HRESULT; override;
     procedure AfterConstruction; override;
     procedure BeforeDestruction; override;
     procedure Dispatch(var Message); override;
@@ -1578,6 +1689,11 @@ type
     procedure Unlock;
   end;
 
+  {-------OpenOrCreateTextFile options--------}
+
+  {What to do if the text file already exists.}
+  TTextFileAlreadyExistsAction = (faeDoNothing, faeAddLineBreak, faeTruncateFile);
+
 const
   {Structure size constants}
   CBlockStatusFlagsSize = SizeOf(TBlockStatusFlags);
@@ -1587,12 +1703,31 @@ const
   CLargeBlockHeaderSize = SizeOf(TLargeBlockHeader);
   CDebugBlockHeaderSize = SizeOf(TFastMM_DebugBlockHeader);
   CDebugBlockFooterCheckSumSize = SizeOf(Cardinal);
+  CDebugBlockFooterReservedSpaceForFreeMediumBlock = SizeOf(Integer);
 
   CSmallBlockSpanHeaderSize = SizeOf(TSmallBlockSpanHeader);
   CMediumBlockSpanHeaderSize = SizeOf(TMediumBlockSpanHeader);
 
   CSmallBlockManagerSize = SizeOf(TSmallBlockManager);
   CSmallBlockManagerSizeBits = 6;
+
+{$ifndef PurePascal}
+  {While small block arena affinity is switched on (the optimization strategy is mmosOptimizeForSpeed and debug mode is
+  off), the assembler versions of FastMM_GetMem keep a pointer to the small block arena of each thread in a TLS slot.
+  The first 64 TLS slots of a thread are held in its TEB, from offset $E10 under 32-bit and $1480 under 64-bit, so they
+  can be read directly.  Slots with a higher index are held in a block that is allocated separately.}
+  CTEBTLSSlotCount = 64;
+{$ifdef X86ASM}
+  CTEBTLSSlotsOffset = $E10;
+{$else}
+  CTEBTLSSlotsOffset = $1480;
+{$endif}
+  {The value of CurrentSmallBlockArenaAffinityTLSIndex and ReservedSmallBlockArenaAffinityTLSIndex when there is no
+  slot.  The same value as TLS_OUT_OF_INDEXES.}
+  CNoSmallBlockArenaAffinityTLSIndex = $FFFFFFFF;
+{$endif}
+  {The value of SmallBlockArenaFLSIndex when there is no slot.  The same value as FLS_OUT_OF_INDEXES.}
+  CNoSmallBlockArenaFLSIndex = $FFFFFFFF;
 
   CMediumBlockManagerSize = SizeOf(TMediumBlockManager);
 
@@ -1719,6 +1854,56 @@ var
   aligned on a 64-byte (cache line) boundary in order to prevent false dependencies between adjacent small block
   managers (RSP-28144).}
   SmallBlockManagers: TSmallBlockArenas;
+  {The number of small block arenas (see FastMM_SetSmallBlockArenaCount).  While small block arena affinity is switched
+  on, new threads are given one of the first SmallBlockArenaCount arenas.  New spans are only allocated in those arenas,
+  except by a thread whose own arena is beyond them:  The number may be lowered, so a thread may have an arena beyond
+  it.}
+  SmallBlockArenaCount: Integer;
+  {The number of small block arenas that have been set up:  Arenas are set up when the number of arenas is raised to
+  include them (see FastMM_SetSmallBlockArenaCount), and never taken away, so this only grows.  These are the arenas
+  that are searched for an available block before a new span is allocated while small block arena affinity is switched
+  off, and the ones that are walked.}
+  SmallBlockArenasSetUp: Integer;
+  {The address just past the last small block arena that has been set up, for wrapping around from the last arena to
+  the first while searching for an available block.  It only grows, and may be raised at any time by another thread, so
+  it must be read once for both the comparison and the wrap around:  An end that grew in between could take the manager
+  below arena 0.}
+  SmallBlockArenasEnd: NativeUInt;
+  {The address just past the first SmallBlockArenaCount small block arenas, the arenas in which new spans are
+  allocated.  It may be raised or lowered at any time by another thread, so it must be read once for both the
+  comparison and the wrap around (see SmallBlockArenasEnd).  A thread may start beyond it (in an arena of its own that
+  was given to it before the number was lowered), so a wrap around may have to be repeated to get below it.}
+  SmallBlockArenasInUseEnd: NativeUInt;
+
+{$ifdef PurePascal}
+  {True while small block arena affinity is switched on (see FastMM_GetMem):  The slots are allocated, the optimization
+  strategy is mmosOptimizeForSpeed and debug mode is off (see UpdateSmallBlockArenaAffinity).  The Pascal version keeps
+  the arena of a thread in a threadvar, so this flag is needed to tell whether affinity is switched on.}
+  SmallBlockArenaAffinityEnabled: Boolean;
+{$else}
+  {The TLS slot that is currently in use:  ReservedSmallBlockArenaAffinityTLSIndex while small block arena affinity is
+  switched on (the slot is reserved, the optimization strategy is mmosOptimizeForSpeed and debug mode is off), otherwise
+  CNoSmallBlockArenaAffinityTLSIndex.  So this is also the flag that tells whether affinity is switched on:  Reading one
+  variable, the value that is tested is the value that is used.  The slot holds a pointer to the small block arena of
+  each thread, and nil until the first small block allocation by the thread.}
+  CurrentSmallBlockArenaAffinityTLSIndex: Cardinal = CNoSmallBlockArenaAffinityTLSIndex;
+  {The TLS slot that is reserved for small block arena affinity while the slots are allocated, whatever the optimization
+  strategy (see AllocateSmallBlockArenaAffinitySlots), and otherwise CNoSmallBlockArenaAffinityTLSIndex.}
+  ReservedSmallBlockArenaAffinityTLSIndex: Cardinal = CNoSmallBlockArenaAffinityTLSIndex;
+{$endif}
+  {True while the slots for small block arena affinity are allocated (see AllocateSmallBlockArenaAffinitySlots).}
+  SmallBlockArenaAffinitySlotsAllocated: Boolean;
+  {The index of the fiber local storage (FLS) slot that is used to notice when a thread that was assigned a small
+  block arena ends, or CNoSmallBlockArenaFLSIndex if there is none.  The slot of a thread holds its arena, and Windows
+  calls SmallBlockArenaThreadEnded with it when the thread ends.}
+  SmallBlockArenaFLSIndex: Cardinal = CNoSmallBlockArenaFLSIndex;
+  {The number of live threads that have been assigned each small block arena.  A thread is only counted if its end will
+  be noticed.  New threads are assigned the lowest numbered of the arenas with the fewest threads.}
+  SmallBlockArenaThreadCounts: array[0..CFastMM_MaxSmallBlockArenaCount - 1] of Integer;
+  {Without an FLS slot thread ends are not noticed, so the numbers of live threads are not known, and the arenas are
+  assigned in turn instead:  This is incremented for every thread that is assigned a small block arena, and the new
+  value modulo the number of arenas is the arena it is assigned, starting at arena 0.}
+  SmallBlockArenaAffinityCounter: Integer = -1;
 
   {The default size of new medium block spans.  Must be a multiple of 64K and may not exceed CMaximumMediumBlockSpanSize.}
   DefaultMediumBlockSpanSize: Integer;
@@ -1734,7 +1919,7 @@ var
   AlignmentRequestCounters: array[TFastMM_MinimumAddressAlignment] of Integer;
   AlignmentRequestCountersLock: TSimpleLock;
 
-  {The current optimization stategy in effect.}
+  {The current optimization strategy in effect.}
   OptimizationStrategy: TFastMM_MemoryManagerOptimizationStrategy;
 
 {$ifdef 32Bit}
@@ -1756,19 +1941,33 @@ var
   {The current installation state of FastMM.}
   CurrentInstallationState: TFastMM_MemoryManagerInstallationState;
 
-  {The difference between the number of times FastMM_EnterDebugMode has been called vs FastMM_ExitDebugMode.}
-  DebugModeCounter: Integer;
+  {Mode switch counters:  Used to keep track of the difference in the number of Enter/Exit or Begin/End calls for each
+  mode.}
+  DebugModeCounter: Integer; //FastMM_EnterDebugMode less FastMM_ExitDebugMode calls
+  EraseAllocatedBlockContentCounter: Integer; //FastMM_BeginEraseAllocatedBlockContent less FastMM_EndEraseAllocatedBlockContent calls
+  EraseFreedBlockContentCounter: Integer; //FastMM_BeginEraseFreedBlockContent less FastMM_EndEraseFreedBlockContent calls
 
-  {The difference between the number of times FastMM_BeginEraseAllocatedBlockContent has been called vs FastMM_EndEraseAllocatedBlockContent.}
-  EraseAllocatedBlockContentCounter: Integer;
+  {Boolean flags indicating which modes are currently enabled.  A transition from 0->1 or 1->0 in the counters above
+  will toggle the corresponding variables if the memory manager could be switched successfully.}
+  DebugModeActive: Boolean;
+  EraseAllocatedBlockContentActive: Boolean;
+  EraseFreedBlockContentActive: Boolean;
 
-  {The difference between the number of times FastMM_BeginEraseFreedBlockContent has been called vs FastMM_EndEraseFreedBlockContent.}
-  EraseFreedBlockContentCounter: Integer;
+  {The options that will be enabled while debug mode is active (DebugModeActive = True).}
+  DebugModeOptions: TFastMM_DebugModeOptions = [dmoNeverFreeSmallBlockSpans, dmoNeverMergeFreeMediumBlocks];
+
+  {Runtime configuration options that are derived from DebugModeActive and DebugModeOptions.  These are set by the
+  ApplyDebugModeOptions call.}
+  MayFreeSmallBlockSpans: Boolean = True;
+  MayMergeFreeMediumBlocks: Boolean = True;
 
   {The number of entries in stack traces in debug mode.}
   DebugMode_StackTrace_EntryCount: Byte;
 
-  {A lock that allows switching the memory manager methods between e.g. debug and normal mode in a thread safe manager.}
+  {A lock that allows switching the memory manager methods between e.g. debug and normal mode in a thread safe manager.
+  Changes to the optimization strategy, the number of small block arenas and the small block arena affinity slots are
+  made under this lock too (see FastMM_SetOptimizationStrategy, FastMM_SetSmallBlockArenaCount and
+  AllocateSmallBlockArenaAffinitySlots).}
   SetMemoryManagerLock: TSimpleLock;
 
   {The memory manager that was in place before this memory manager was installed.}
@@ -2492,8 +2691,8 @@ begin
     if (MemoryUsageLimit > 0)
       and (MemoryUsageCurrent > MemoryUsageLimit) then
     begin
-      Inc(MemoryUsageLimit, MemoryUsageLimitGraceAmount);
-      MemoryUsageLimitGraceAmount := 0;
+      {Several threads may exceed the limit at the same time, but the grace amount may only be added once.}
+      AtomicIncrement(MemoryUsageLimit, AtomicExchange(MemoryUsageLimitGraceAmount, 0));
 
       OS_FreeVirtualMemory(Result, ABlockSize);
       Result := nil;
@@ -2522,8 +2721,8 @@ begin
   if (MemoryUsageLimit > 0)
     and (MemoryUsageCurrent > MemoryUsageLimit) then
   begin
-    Inc(MemoryUsageLimit, MemoryUsageLimitGraceAmount);
-    MemoryUsageLimitGraceAmount := 0;
+    {Several threads may exceed the limit at the same time, but the grace amount may only be added once.}
+    AtomicIncrement(MemoryUsageLimit, AtomicExchange(MemoryUsageLimitGraceAmount, 0));
 
     OS_FreeVirtualMemory(APAddress, ABlockSize);
     Exit(False);
@@ -2532,7 +2731,8 @@ begin
   Result := True;
 end;
 
-{Determines the size and state of the virtual memory region starting at APRegionStart.}
+{Determines the size and state of the virtual memory region starting at APRegionStart.  Returns a zero-filled structure
+on error.}
 procedure OS_GetVirtualMemoryRegionInfo(APRegionStart: Pointer; var AMemoryRegionInfo: TMemoryRegionInfo);
 var
   LMemInfo: TMemoryBasicInformation;
@@ -2552,10 +2752,16 @@ begin
     AMemoryRegionInfo.AccessRights := [];
     if (LMemInfo.State = MEM_COMMIT) and (LMemInfo.Protect and PAGE_GUARD = 0) then
     begin
-      if (LMemInfo.Protect and (PAGE_READONLY or PAGE_READWRITE or PAGE_EXECUTE or PAGE_EXECUTE_READ or PAGE_EXECUTE_READWRITE or PAGE_EXECUTE_WRITECOPY) <> 0) then
+      if (LMemInfo.Protect and (PAGE_READONLY or PAGE_READWRITE or PAGE_WRITECOPY or PAGE_EXECUTE or PAGE_EXECUTE_READ
+        or PAGE_EXECUTE_READWRITE or PAGE_EXECUTE_WRITECOPY) <> 0) then
+      begin
         Include(AMemoryRegionInfo.AccessRights, marRead);
-      if (LMemInfo.Protect and (PAGE_READWRITE or PAGE_EXECUTE_READWRITE or PAGE_EXECUTE_WRITECOPY) <> 0) then
+      end;
+      if (LMemInfo.Protect and (PAGE_READWRITE or PAGE_WRITECOPY or PAGE_EXECUTE_READWRITE
+        or PAGE_EXECUTE_WRITECOPY) <> 0) then
+      begin
         Include(AMemoryRegionInfo.AccessRights, marWrite);
+      end;
       if (LMemInfo.Protect and (PAGE_EXECUTE or PAGE_EXECUTE_READ or PAGE_EXECUTE_READWRITE or PAGE_EXECUTE_WRITECOPY) <> 0) then
         Include(AMemoryRegionInfo.AccessRights, marExecute);
     end;
@@ -2585,7 +2791,7 @@ end;
 {Returns the thread ID for the calling thread.}
 function OS_GetCurrentThreadID: Cardinal; inline;
 begin
-  Result := Winapi.Windows.GetCurrentThreadID;
+  Result := Winapi.Windows.GetCurrentThreadId;
 end;
 
 {Returns the current system date and time.  The time is in 24 hour format.}
@@ -2683,14 +2889,20 @@ begin
 end;
 
 {Opens the given file for writing, returning the file handle.  If the file does not exist it will be created.  The file
-pointer will be set to the current end of the file.}
-function OS_OpenOrCreateFile(APFileName: PWideChar; var AFileHandle: THandle): Boolean;
+pointer will be set to the current end of the file.  If ATruncateExistingFile = True then the file will be truncated if
+it already existed.}
+function OS_OpenOrCreateFile(APFileName: PWideChar; var AFileHandle: THandle; ATruncateExistingFile: Boolean): Boolean;
 var
+  LCreationDisposition: Cardinal;
   LNewPos: Int64;
 begin
   {Try to open/create the file in read/write mode.}
-  AFileHandle := Winapi.Windows.CreateFileW(APFileName, GENERIC_READ or GENERIC_WRITE, FILE_SHARE_READ, nil, OPEN_ALWAYS,
-    FILE_ATTRIBUTE_NORMAL, 0);
+  if ATruncateExistingFile then
+    LCreationDisposition := CREATE_ALWAYS
+  else
+    LCreationDisposition := OPEN_ALWAYS;
+  AFileHandle := Winapi.Windows.CreateFileW(APFileName, GENERIC_READ or GENERIC_WRITE, FILE_SHARE_READ, nil,
+    LCreationDisposition, FILE_ATTRIBUTE_NORMAL, 0);
   if AFileHandle = INVALID_HANDLE_VALUE then
     Exit(False);
 
@@ -2733,7 +2945,26 @@ end;
 {Shows a message box if the program is not showing one already.}
 procedure OS_ShowMessageBox(APText, APCaption: PWideChar);
 begin
-  Winapi.Windows.MessageBoxW(0, APText, APCaption, MB_OK or MB_ICONERROR or MB_TASKMODAL or MB_DEFAULT_DESKTOP_ONLY);
+  Winapi.Windows.MessageBoxW(0, APText, APCaption, MB_OK or MB_ICONERROR or MB_TASKMODAL or MB_DEFAULT_DESKTOP_ONLY
+    or MB_SERVICE_NOTIFICATION);
+end;
+
+
+{------------------------------------------}
+{-------------Memory ordering--------------}
+{------------------------------------------}
+
+procedure WeakMemoryOrderingBarrier; inline;
+begin
+{$ifdef WeakMemoryOrdering}
+  MemoryBarrier;
+{$endif}
+end;
+
+procedure ReleaseLock(var ALock: Integer); inline;
+begin
+  WeakMemoryOrderingBarrier;
+  ALock := 0;
 end;
 
 
@@ -2750,8 +2981,7 @@ end;
 
 procedure TSimpleLock.Unlock;
 begin
-  {Need a memory fence for ARM here.}
-  FLock := 0;
+  ReleaseLock(FLock);
 end;
 
 
@@ -2779,7 +3009,13 @@ begin
 
   while NativeUInt(LPIn) < NativeUInt(LPEnd) do
   begin
-    LCode := PCardinal(LPIn)^;
+    {Two characters are read at a time, except for the last character:  Reading a dword there would read past the end
+    of the text.  The missing second character then reads as #0, which is treated like any other single byte
+    character, and the output for it is removed again below.}
+    if NativeUInt(LPIn) + SizeOf(Word) < NativeUInt(LPEnd) then
+      LCode := PCardinal(LPIn)^
+    else
+      LCode := LPIn^;
     if Word(LCode) <= $7f then
     begin
       if LCode <= $7fffff then
@@ -2838,7 +3074,7 @@ begin
     Dec(Result);
 end;
 
-function OpenOrCreateTextFile(APFileName: PWideChar; AAddLineBreakToExistingFile: Boolean;
+function OpenOrCreateTextFile(APFileName: PWideChar; AExistingFileAction: TTextFileAlreadyExistsAction;
   var AFileHandle: THandle): Boolean;
 const
   CUTF8_BOM: Cardinal = $BFBBEF;
@@ -2846,15 +3082,15 @@ const
   CLineBreakUTF8: Word = $0A0D;
   CLineBreakUTF16: Cardinal = $000A000D;
 var
-  LFileExisted: Boolean;
+  LFileHasExistingContent: Boolean;
 begin
-  LFileExisted := OS_FileExists(APFileName);
+  LFileHasExistingContent := (AExistingFileAction <> faeTruncateFile) and OS_FileExists(APFileName);
 
-  if OS_OpenOrCreateFile(APFileName, AFileHandle) then
+  if OS_OpenOrCreateFile(APFileName, AFileHandle, AExistingFileAction = faeTruncateFile) then
   begin
-    if LFileExisted then
+    if LFileHasExistingContent then
     begin
-      if AAddLineBreakToExistingFile then
+      if AExistingFileAction = faeAddLineBreak then
       begin
         if FastMM_TextFileEncoding in [teUTF8, teUTF8_BOM] then
           OS_WriteFile(AFileHandle, @CLineBreakUTF8, SizeOf(CLineBreakUTF8))
@@ -2912,6 +3148,15 @@ begin
   end;
 end;
 
+{Returns the pointer stored at APAddress.  Under the LLVM based compilers (e.g. Windows on ARM) a try..except block only
+catches an access violation raised inside a routine that it calls, not one raised by the code in the block itself, so
+code that relies on catching access violations must read memory through a routine like this, and under ARM it must not
+be inlined.}
+function ReadPointerAt(APAddress: Pointer): Pointer; {$ifndef CPUARM64}inline;{$endif}
+begin
+  Result := PPointer(APAddress)^;
+end;
+
 {Attempts to determine whether APointer points to a valid class instance.  Returns the class if it does, otherwise nil.
 APointer is assumed to point to to at least 4 (32-bit) or 8 (64-bit) readable bytes of memory.}
 function FastMM_DetectClassInstance(APointer: Pointer): TClass;
@@ -2956,19 +3201,27 @@ var
     begin
       try
         {Get a pointer to the parent class' self pointer}
-        LParentClassSelfPointer := PPointer(PByte(AClassPointer) + ParentVMTOffset)^;
+        LParentClassSelfPointer := ReadPointerAt(PByte(AClassPointer) + ParentVMTOffset);
         {Is the "Self" pointer valid?}
-        if PPointer(PByte(AClassPointer) + SelfPtrVMTOffset)^ <> AClassPointer then
+        if ReadPointerAt(PByte(AClassPointer) + SelfPtrVMTOffset) <> AClassPointer then
           Exit(False);
 
         {Do a sanity check on the pointer to the name of the class.  The short string containing the name is always just
         after the VMT.}
-        LPClassNameString := PShortString(PPointer(PByte(AClassPointer) + ClassNameVMTOffset)^);
+        LPClassNameString := PShortString(ReadPointerAt(PByte(AClassPointer) + ClassNameVMTOffset));
         if (NativeUInt(LPClassNameString) - NativeUInt(AClassPointer) > CMaxVMTSize)
           or (not IsValidVMTAddress(LPClassNameString, False)) then
         begin
           Exit(False);
         end;
+
+        {No more parent classes?}
+        if LParentClassSelfPointer = nil then
+          Exit(True);
+
+        {Recursively check the parent class for validity.}
+        Result := IsValidVMTAddress(LParentClassSelfPointer, True)
+          and InternalIsValidClass(ReadPointerAt(LParentClassSelfPointer), ADepth + 1);
 
       except
         {There is a potential race condition between the call to IsValidVMTAddress and the checks above:  If another
@@ -2976,12 +3229,6 @@ var
         the AClassPointer cannot be a class.}
         Exit(False);
       end;
-      {No more parent classes?}
-      if LParentClassSelfPointer = nil then
-        Exit(True);
-      {Recursively check the parent class for validity.}
-      Result := IsValidVMTAddress(LParentClassSelfPointer, True)
-        and InternalIsValidClass(LParentClassSelfPointer^, ADepth + 1);
     end
     else
       Result := False;
@@ -3026,6 +3273,11 @@ var
   LPAnsiString: PAnsiChar;
   LPUnicodeString: PWideChar;
 begin
+  {The block must have space for at least the string header and an additional two bytes (minimum of one character and
+  the trailing #0).}
+  if AAvailableSpaceInBlock < (SizeOf(StrRec) + 2) then
+    Exit(sdtNotAString);
+
   {Check that the reference count is within a reasonable range}
   if PStrRec(APMemoryBlock).refCnt > CMaxRefCount then
     Exit(sdtNotAString);
@@ -3220,7 +3472,7 @@ begin
   Result := APTarget;
 
   if AValue < 0 then
-    Result := AppendTextToBuffer(@CMinusSign, 1, Result, APTargetBufferEnd);
+    Result := AppendTextToBuffer(CMinusSign, 1, Result, APTargetBufferEnd);
 
   Result := NativeUIntToTextBuffer(NativeUInt(Abs(AValue)), Result, APTargetBufferEnd);
 end;
@@ -3709,7 +3961,12 @@ begin
     begin
       if LInputChar <> CTokenEndChar then
       begin
-        LTokenNumber := LTokenNumber * 10 + Ord(LInputChar) - Ord('0');
+        {Anything other than a digit makes the token invalid, and so does a number above the maximum token ID.  Once the
+        number is out of range no further digits are added, so that it cannot wrap around to a valid token ID.}
+        if (LInputChar >= '0') and (LInputChar <= '9') and (LTokenNumber <= CEventLogMaxTokenID) then
+          LTokenNumber := LTokenNumber * 10 + Cardinal(Ord(LInputChar) - Ord('0'))
+        else
+          LTokenNumber := CEventLogMaxTokenID + 1;
       end
       else
       begin
@@ -3746,7 +4003,7 @@ end;
 
 function OpenEventLogFile: Boolean;
 begin
-  Result := EventLogFileIsOpen or OpenOrCreateTextFile(@EventLogFilename, True, EventLogFileHandle);
+  Result := EventLogFileIsOpen or OpenOrCreateTextFile(@EventLogFilename, faeAddLineBreak, EventLogFileHandle);
 end;
 
 procedure CloseEventLogFile;
@@ -3809,11 +4066,21 @@ begin
 
     mmetUnexpectedMemoryLeakSummary:
     begin
-      if mmetUnexpectedMemoryLeakDetail in FastMM_LogToFileEvents then
-        LPTextTemplate := FastMM_MemoryLeakSummaryMessage_LeakDetailLoggedToEventLog
+      {Without leak summary entries no leaks were found, and the summary is only logged because the leak check skipped
+      blocks.}
+      if ATokenValues[CEventLogTokenLeakSummaryEntries] = nil then
+      begin
+        LPTextTemplate := FastMM_MemoryLeakCheckIncompleteMessage;
+        LPMessageBoxCaption := FastMM_MemoryLeakCheckIncompleteMessageBoxCaption;
+      end
       else
-        LPTextTemplate := FastMM_MemoryLeakSummaryMessage_LeakDetailNotLogged;
-      LPMessageBoxCaption := FastMM_MemoryLeakMessageBoxCaption;
+      begin
+        if mmetUnexpectedMemoryLeakDetail in FastMM_LogToFileEvents then
+          LPTextTemplate := FastMM_MemoryLeakSummaryMessage_LeakDetailLoggedToEventLog
+        else
+          LPTextTemplate := FastMM_MemoryLeakSummaryMessage_LeakDetailNotLogged;
+        LPMessageBoxCaption := FastMM_MemoryLeakMessageBoxCaption;
+      end;
     end;
 
     mmetDebugBlockDoubleFree:
@@ -3958,7 +4225,7 @@ begin
   Result := 0; //Suppress compiler warning
 end;
 
-function TFastMM_FreedObject.SafeCallException(ExceptObject: TObject; ExceptAddr: Pointer): HResult;
+function TFastMM_FreedObject.SafeCallException(ExceptObject: TObject; ExceptAddr: Pointer): HRESULT;
 begin
   VirtualMethodOnFreedObject('SafeCallException');
   Result := 0; //Suppress compiler warning
@@ -4135,8 +4402,11 @@ end;
 {Calculates the size of a debug block footer, given the number of stack trace entries.}
 function CalculateDebugBlockFooterSize(AStackTraceDepth: Byte): NativeInt; inline;
 begin
-  {The debug footer consists of a dword checksum, followed by the allocation and free stack traces.}
-  Result := CDebugBlockFooterCheckSumSize + AStackTraceDepth * (2 * SizeOf(Pointer));
+  {The debug footer consists of a dword checksum, followed by the allocation and free stack traces and finally a
+  reserved dword to ensure there is enough space for free medium blocks to store their size immediately before the
+  header of the next block.}
+  Result := AStackTraceDepth * (2 * SizeOf(Pointer))
+    + (CDebugBlockFooterCheckSumSize + CDebugBlockFooterReservedSpaceForFreeMediumBlock);
 end;
 
 procedure LogDebugBlockHeaderInvalid(APDebugBlockHeader: PFastMM_DebugBlockHeader);
@@ -4201,10 +4471,20 @@ begin
   begin
     PPointerArray(LPUserArea)[0] := TFastMM_FreedObject;
     {$ifdef 32Bit}
+    {Maintain QWord alignment of the start of the block.}
     PIntegerArray(LPUserArea)[1] := Integer(Cardinal($01010101) * CDebugFillByteFreedBlock);
     {$endif}
     Dec(LByteOffset, 8);
     Inc(LPUserArea, 8);
+
+    {FillChar was significantly improved in Delphi XE7, so use that for larger blocks.}
+    {$if CompilerVersion >= 28}
+    if LByteOffset >= 32 then
+    begin
+      FillChar(LPUserArea^, LByteOffset, CDebugFillByteFreedBlock);
+      Exit;
+    end;
+    {$endif}
   end;
 
   if LByteOffset and 1 <> 0 then
@@ -4242,6 +4522,15 @@ var
 begin
   LByteOffset := APDebugBlockHeader.UserSize;
   LPUserArea := PByte(APDebugBlockHeader) + CDebugBlockHeaderSize;
+
+  {FillChar was significantly improved in Delphi XE7, so use that for larger blocks.}
+  {$if CompilerVersion >= 28}
+  if LByteOffset >= 40 then
+  begin
+    FillChar(LPUserArea^, LByteOffset, CDebugFillByteAllocatedBlock);
+    Exit;
+  end;
+  {$endif}
 
   if LByteOffset and 1 <> 0 then
   begin
@@ -4361,65 +4650,87 @@ begin
 end;
 
 {Checks that the debug fill pattern in the debug block is intact.  Returns True if the block is intact, otherwise
-(optionally) logs and/or displays the error and returns False.}
-function CheckFreedDebugBlockFillPatternIntact(APDebugBlockHeader: PFastMM_DebugBlockHeader): Boolean;
+(optionally) logs and/or displays the error and returns False.  If AMayHaveBeenAllocated is True and the block is no
+longer flagged as free when the fill pattern is found to be modified, then it is assumed that another thread has just
+allocated the block and True is returned.}
+function CheckFreedDebugBlockFillPatternIntact(APDebugBlockHeader: PFastMM_DebugBlockHeader;
+  AMayHaveBeenAllocated: Boolean = False): Boolean;
+const
+  CDebugFillWordFreedBlock = CDebugFillByteFreedBlock * Word($0101);
+  CDebugFillDWordFreedBlock = CDebugFillByteFreedBlock * Cardinal($01010101);
+  CDebugFillQWordFreedBlock = CDebugFillByteFreedBlock * UInt64($0101010101010101);
 var
   LByteOffset: NativeInt;
-  LPUserArea: PByte;
+  LPBlockEnd: PByte;
   LFillPatternIntact: Boolean;
 begin
-  LByteOffset := APDebugBlockHeader.UserSize;
-  LPUserArea := PByte(APDebugBlockHeader) + CDebugBlockHeaderSize;
+  {Get a pointer to just after the block, and use a negative offset for traversal.}
+  LPBlockEnd := PByte(APDebugBlockHeader) + APDebugBlockHeader.UserSize + CDebugBlockHeaderSize;
+  LByteOffset := - APDebugBlockHeader.UserSize;
+
   LFillPatternIntact := True;
 
-  {If the block is large enough the first 4/8 bytes should be a pointer to the freed object class.}
-  if LByteOffset >= CTObjectInstanceSize then
+  {If the block is large enough to hold a TObject then the first 4/8 bytes should be a pointer to the freed object
+  class.}
+  if LByteOffset <= - CTObjectInstanceSize then
   begin
-    LFillPatternIntact := (PPointer(LPUserArea)^ = TFastMM_FreedObject)
-    {$ifdef 32Bit}
-      and (PIntegerArray(LPUserArea)[1] = Integer(Cardinal($01010101) * CDebugFillByteFreedBlock));
-    {$endif};
-    Dec(LByteOffset, 8);
-    Inc(LPUserArea, 8);
-  end;
+    LFillPatternIntact := PPointer(@LPBlockEnd[LByteOffset])^ = TFastMM_FreedObject;
+    Inc(LByteOffset, SizeOf(Pointer));
 
-  if LByteOffset and 1 <> 0 then
-  begin
-    Dec(LByteOffset);
-    if LPUserArea[LByteOffset] <> CDebugFillByteFreedBlock then
-      LFillPatternIntact := False;
-  end;
-
-  if LByteOffset and 2 <> 0 then
-  begin
-    Dec(LByteOffset, 2);
-    if PWord(@LPUserArea[LByteOffset])^ <> Word($0101) * CDebugFillByteFreedBlock then
-      LFillPatternIntact := False;
-  end;
-
-  if LByteOffset and 4 <> 0 then
-  begin
-    Dec(LByteOffset, 4);
-    if PCardinal(@LPUserArea[LByteOffset])^ <> Cardinal($01010101) * CDebugFillByteFreedBlock then
-      LFillPatternIntact := False;
-  end;
-
-  {Loop over the remaining 8 byte chunks using a negative offset.}
-  Inc(LPUserArea, LByteOffset);
-  LByteOffset := - LByteOffset;
-  while LByteOffset < 0 do
-  begin
-    if PUInt64(@LPUserArea[LByteOffset])^ <> UInt64($0101010101010101) * CDebugFillByteFreedBlock then
+    {Check chunks of 32 bytes in a loop.}
+    while LByteOffset <= -32 do
     begin
-      LFillPatternIntact := False;
-      Break;
+      LFillPatternIntact := (PUInt64(@LPBlockEnd[LByteOffset])^ = CDebugFillQWordFreedBlock)
+        and LFillPatternIntact;
+      LFillPatternIntact := (PUInt64(@LPBlockEnd[LByteOffset + 8])^ = CDebugFillQWordFreedBlock)
+        and LFillPatternIntact;
+      LFillPatternIntact := (PUInt64(@LPBlockEnd[LByteOffset + 16])^ = CDebugFillQWordFreedBlock)
+        and LFillPatternIntact;
+      LFillPatternIntact := (PUInt64(@LPBlockEnd[LByteOffset + 24])^ = CDebugFillQWordFreedBlock)
+        and LFillPatternIntact;
+      Inc(LByteOffset, 32);
     end;
 
+  end;
+
+  while LByteOffset <= -8 do
+  begin
+    LFillPatternIntact := (PUInt64(@LPBlockEnd[LByteOffset])^ = CDebugFillQWordFreedBlock)
+      and LFillPatternIntact;
     Inc(LByteOffset, 8);
+  end;
+
+  if LByteOffset <= -4 then
+  begin
+    LFillPatternIntact := (PCardinal(@LPBlockEnd[LByteOffset])^ = CDebugFillDWordFreedBlock)
+      and LFillPatternIntact;
+    Inc(LByteOffset, 4);
+  end;
+
+  if LByteOffset <= -2 then
+  begin
+    LFillPatternIntact := (PWord(@LPBlockEnd[LByteOffset])^ = CDebugFillWordFreedBlock)
+      and LFillPatternIntact;
+    Inc(LByteOffset, 2);
+  end;
+
+  if LByteOffset < 0 then
+  begin
+    LFillPatternIntact := (LPBlockEnd[LByteOffset] = CDebugFillByteFreedBlock)
+      and LFillPatternIntact;
   end;
 
   if not LFillPatternIntact then
   begin
+    {Has another thread just allocated the block?  Without the barrier an ARM CPU may read the header before the fill
+    pattern.}
+    if AMayHaveBeenAllocated then
+    begin
+      WeakMemoryOrderingBarrier;
+      if not BlockIsFree(APDebugBlockHeader) then
+        Exit(True);
+    end;
+
     {Log the block error.}
     LogFreedDebugBlockFillPatternCorrupted(APDebugBlockHeader);
     Result := False;
@@ -4444,13 +4755,16 @@ begin
 end;
 
 procedure ReleaseEmergencyReserveAddressSpace;
+{$ifdef 32Bit}
+var
+  LPEmergencyReserve: Pointer;
+{$endif}
 begin
 {$ifdef 32Bit}
-  if EmergencyReserveAddressSpace <> nil then
-  begin
-    OS_FreeVirtualMemory(EmergencyReserveAddressSpace, CEmergencyReserveAddressSpace);
-    EmergencyReserveAddressSpace := nil;
-  end;
+  {Several threads may run out of address space at the same time, so the reserve must be taken atomically.}
+  LPEmergencyReserve := AtomicExchange(EmergencyReserveAddressSpace, nil);
+  if LPEmergencyReserve <> nil then
+    OS_FreeVirtualMemory(LPEmergencyReserve, CEmergencyReserveAddressSpace);
 {$endif}
 end;
 
@@ -4492,6 +4806,8 @@ begin
   as not containing any debug information, otherwise a concurrent call to FastMM_ScanDebugBlocksForCorruption may flag
   this block as corrupted.}
   SetBlockHasDebugInfo(LPActualBlock, False);
+  {Without the barrier an ARM CPU may make the updates below visible to other threads before the cleared flag.}
+  WeakMemoryOrderingBarrier;
 
   {Update the information in the block header.}
   LPActualBlock.FreedByThread := OS_GetCurrentThreadID;
@@ -4508,7 +4824,9 @@ begin
   {Update the header and footer checksums}
   LPActualBlock.CalculateAndSetHeaderAndFooterCheckSums;
 
-  {Restore the debug information flag.}
+  {Restore the debug information flag.  Without the barrier an ARM CPU may make the flag visible to other threads before
+  the updates above.}
+  WeakMemoryOrderingBarrier;
   SetBlockHasDebugInfo(LPActualBlock, True);
 
   {Return the actual block to the memory pool.}
@@ -4528,6 +4846,12 @@ begin
   if not CheckDebugBlockHeaderAndFooterCheckSumsValid(LPActualBlock) then
     System.Error(reInvalidPtr);
 
+  {There's a bug in the X86 assembly language code path for System._ReallocMem that lets through negative values of
+  ANewSize.  The Pascal code path that is also used under X64 does not have this bug.  This check is left in place for
+  both code paths, since it is also possible to reach this routine from System.ReallocMemory.}
+  if ANewSize < 0 then
+    Exit(nil);
+
   {Can the block be resized in-place?}
   LAvailableSpace := FastMM_BlockMaximumUserBytes(LPActualBlock);
   LDebugFooterSize := CalculateDebugBlockFooterSize(LPActualBlock.StackTraceEntryCount);
@@ -4538,6 +4862,8 @@ begin
     as not containing any debug information, otherwise a concurrent call to FastMM_ScanDebugBlocksForCorruption may flag
     this block as corrupted.}
     SetBlockHasDebugInfo(LPActualBlock, False);
+    {Without the barrier an ARM CPU may make the updates below visible to other threads before the cleared flag.}
+    WeakMemoryOrderingBarrier;
 
     LPOldFooter := LPActualBlock.DebugFooterPtr;
 
@@ -4547,9 +4873,11 @@ begin
 
     {Move the debug footer just beyond the new user size.}
     LPNewFooter := LPActualBlock.DebugFooterPtr;
-    System.Move(LPOldFooter^, LPNewFooter^, LDebugFooterSize);
+    System.Move(LPOldFooter^, LPNewFooter^, LDebugFooterSize - CDebugBlockFooterReservedSpaceForFreeMediumBlock);
 
-    {Restore the debug information flag.}
+    {Restore the debug information flag.  Without the barrier an ARM CPU may make the flag visible to other threads
+    before the updates above.}
+    WeakMemoryOrderingBarrier;
     SetBlockHasDebugInfo(LPActualBlock, True);
 
     Result := APointer;
@@ -4571,12 +4899,14 @@ begin
       {Move the debug footer over to the end of the user data.}
       LPOldFooter := LPActualBlock.DebugFooterPtr;
       LPNewFooter := PFastMM_DebugBlockHeader(Result).DebugFooterPtr;
-      System.Move(LPOldFooter^, LPNewFooter^, LDebugFooterSize);
+      System.Move(LPOldFooter^, LPNewFooter^, LDebugFooterSize - CDebugBlockFooterReservedSpaceForFreeMediumBlock);
 
       {Free the old block.}
       FastMM_FreeMem_FreeDebugBlock(APointer);
 
-      {Set the flag in the actual block header to indicate that the block contains debug information.}
+      {Set the flag in the actual block header to indicate that the block contains debug information.  Without the
+      barrier an ARM CPU may make the flag visible to other threads before the debug header and footer.}
+      WeakMemoryOrderingBarrier;
       SetBlockHasDebugInfo(Result, True);
 
       {Return a pointer to the user data}
@@ -4592,8 +4922,8 @@ end;
 {------------Invalid Free/realloc handling-----------}
 {----------------------------------------------------}
 
-{Always returns - 1.}
-function HandleInvalidFreeMemOrReallocMem(APointer: Pointer; AIsReallocMemCall: Boolean): Integer;
+{Logs an invalid FreeMem or ReallocMem attempt, if possible.}
+procedure LogInvalidFreeMemOrReallocMem(APointer: Pointer; AIsReallocMemCall: Boolean);
 var
   LPDebugBlockHeader: PFastMM_DebugBlockHeader;
   LHeaderChecksum: NativeUInt;
@@ -4604,13 +4934,13 @@ begin
   {Is this a debug block that has already been freed?  If not, it could be a bad pointer value, in which case there's
   not much that can be done to provide additional error information.}
   if PBlockStatusFlags(APointer)[-1] <> (CBlockIsFreeFlag or CIsDebugBlockFlag) then
-    Exit(-1);
+    Exit;
 
   {Check that the debug block header is intact.  If it is, then a meaningful error may be returned.}
   LPDebugBlockHeader := @PFastMM_DebugBlockHeader(APointer)[-1];
   LHeaderChecksum := LPDebugBlockHeader.CalculateHeaderCheckSum;
   if LPDebugBlockHeader.HeaderCheckSum <> LHeaderChecksum then
-    Exit(-1);
+    Exit;
 
   LTokenValues := Default(TEventLogTokenValues);
 
@@ -4622,10 +4952,23 @@ begin
     LogEvent(mmetDebugBlockReallocOfFreedBlock, LTokenValues)
   else
     LogEvent(mmetDebugBlockDoubleFree, LTokenValues);
+end;
+
+{Called by FastMM_FreeMem if APointer does not point to a block that can be freed.  Always returns -1}
+function HandleInvalidFreeMem(APointer: Pointer): Integer;
+begin
+  LogInvalidFreeMemOrReallocMem(APointer, False);
 
   Result := -1;
 end;
 
+{Called by FastMM_ReallocMem if APointer does not point to a block that can be freed.  Always returns nil.}
+function HandleInvalidReallocMem(APointer: Pointer): Pointer;
+begin
+  LogInvalidFreeMemOrReallocMem(APointer, True);
+
+  Result := nil;
+end;
 
 {-----------------------------------------}
 {--------Large block management-----------}
@@ -4705,7 +5048,7 @@ begin
   end;
 
   {The large block manager no longer needs to be locked}
-  APLargeBlockManager.LargeBlockManagerLocked := 0;
+  ReleaseLock(APLargeBlockManager.LargeBlockManagerLocked);
 
   {Free all the memory for the large blocks}
   LPCurrentLargeBlock := LOldPendingFreeList;
@@ -4802,7 +5145,7 @@ begin
         PLargeBlockHeader(Result).NextLargeBlockHeader := LOldFirstLargeBlock;
         LOldFirstLargeBlock.PreviousLargeBlockHeader := Result;
 
-        LPLargeBlockManager.LargeBlockManagerLocked := 0;
+        ReleaseLock(LPLargeBlockManager.LargeBlockManagerLocked);
 
         {Add the size of the header}
         Inc(PByte(Result), CLargeBlockHeaderSize);
@@ -4836,7 +5179,7 @@ begin
     UnlinkLargeBlock(LPLargeBlockHeader);
 
     {The large block manager no longer has to be locked, since the large block has been unlinked.}
-    LPLargeBlockManager.LargeBlockManagerLocked := 0;
+    ReleaseLock(LPLargeBlockManager.LargeBlockManagerLocked);
 
     {Release the memory used by the large block.}
     Result := FastMM_FreeMem_FreeLargeBlock_ReleaseVM(LPLargeBlockHeader);
@@ -4848,9 +5191,20 @@ begin
     while True do
     begin
       LOldPendingFreeList := LPLargeBlockManager.PendingFreeList;
-      PPointer(APLargeBlock)^ := LOldPendingFreeList;
-      if AtomicCmpExchange(LPLargeBlockManager.PendingFreeList, APLargeBlock, LOldPendingFreeList) = LOldPendingFreeList then
-        Break;
+
+      {Try to catch an immediate double-free attempt on the same block.  A double-free nested deeper in the pending free
+      list will still not be caught, but this may help and it is cheap.}
+      if LOldPendingFreeList <> APLargeBlock then
+      begin
+        PPointer(APLargeBlock)^ := LOldPendingFreeList;
+        if AtomicCmpExchange(LPLargeBlockManager.PendingFreeList, APLargeBlock, LOldPendingFreeList) = LOldPendingFreeList then
+          Break;
+      end
+      else
+      begin
+        System.Error(reInvalidPtr);
+        Break; //Optimization - the compiler does not know that System.Error does not return
+      end;
     end;
 
     Result := 0;
@@ -4869,7 +5223,7 @@ var
 begin
   {Get the block header}
   LPLargeBlockHeader := @PLargeBlockHeader(APointer)[-1];
-  {Large block - size is (16 + 4) less than the allocated size}
+  {The available size is the actual block size less the large block header.}
   LOldAvailableSize := LPLargeBlockHeader.ActualBlockSize - CLargeBlockHeaderSize;
   {Is it an upsize or a downsize?}
   if ANewSize > LOldAvailableSize then
@@ -5027,10 +5381,8 @@ begin
   if ABlockIsFree then
   begin
 
-    if ABlockHasDebugInfo then
-      PMediumBlockHeader(APMediumBlock)[-1].BlockStatusFlags := CHasDebugInfoFlag + CBlockIsFreeFlag + CIsMediumBlockFlag
-    else
-      PMediumBlockHeader(APMediumBlock)[-1].BlockStatusFlags := CBlockIsFreeFlag + CIsMediumBlockFlag;
+    PMediumBlockHeader(APMediumBlock)[-1].BlockStatusFlags := Ord(ABlockHasDebugInfo) * CHasDebugInfoFlag
+      + (CBlockIsFreeFlag + CIsMediumBlockFlag);
 
     LPNextBlock := @PByte(APMediumBlock)[ABlockSize];
     {If the block is free then the size must also be stored just before the header of the next block.}
@@ -5043,10 +5395,8 @@ begin
   else
   begin
 
-    if ABlockHasDebugInfo then
-      PMediumBlockHeader(APMediumBlock)[-1].BlockStatusFlags := CHasDebugInfoFlag + CIsMediumBlockFlag
-    else
-      PMediumBlockHeader(APMediumBlock)[-1].BlockStatusFlags := CIsMediumBlockFlag;
+    PMediumBlockHeader(APMediumBlock)[-1].BlockStatusFlags := Ord(ABlockHasDebugInfo) * CHasDebugInfoFlag
+      + CIsMediumBlockFlag;
 
     LPNextBlock := @PByte(APMediumBlock)[ABlockSize];
     {Update the flag in the next block to indicate that this block is in use.  The block size is not stored before
@@ -5162,8 +5512,10 @@ begin
       Break;
 
     {There's no need to update the ABA counter, since the medium block manager is locked and no other thread can thus
-    change the sequential feed span.}
-    if AtomicCmpExchange(APMediumBlockManager.LastMediumBlockSequentialFeedOffset.IntegerValue, 0,
+    change the sequential feed span.  After the new span is installed it is also impossible for the new offset to equal
+    the old offset, since spans are several multiples of the largest medium block size and the remainder is only binned
+    when the available size falls below what is required for a medium block allocation.}
+    if AtomicCmpExchange(APMediumBlockManager.LastMediumBlockSequentialFeedOffset.IntegerValue, CMediumBlockSpanHeaderSize,
       LPreviousLastSequentialFeedBlockOffset) = LPreviousLastSequentialFeedBlockOffset then
     begin
       LSequentialFeedFreeSize := LPreviousLastSequentialFeedBlockOffset - CMediumBlockSpanHeaderSize;
@@ -5174,8 +5526,10 @@ begin
       {Point to the remainder}
       LPRemainderBlock := Pointer(PByte(APMediumBlockManager.SequentialFeedMediumBlockSpan) + CMediumBlockSpanHeaderSize);
 
-      {Can the next block be combined with the remainder?}
-      if BlockIsFree(LPNextMediumBlock) then
+      {Potentially combine the remainder with the next block, if it is free.  In debug mode medium blocks are normally
+      not merged with adjacent free blocks, except if the next block does not contain any debug info.}
+      if BlockIsFree(LPNextMediumBlock)
+        and (MayMergeFreeMediumBlocks or (not BlockHasDebugInfo(LPNextMediumBlock))) then
       begin
         LNextBlockSize := GetMediumBlockSize(LPNextMediumBlock);
         {Increase the size of this block}
@@ -5212,39 +5566,38 @@ var
 begin
   LBlockSize := GetMediumBlockSize(APMediumBlock);
 
-  if DebugModeCounter <= 0 then
+  {Potentially combine this block with the next block, if it is free.  In debug mode medium blocks are normally not
+  merged with adjacent free blocks, except if the next block does not contain any debug info:  Not containing debug info
+  suggests that the application was probably never handed a pointer to the block, so corruption is less likely.
+  Additionally, the block could also be below the binnable size, and if it is not reclaimed the address space may never
+  be reused.}
+  LPNextMediumBlock := Pointer(PByte(APMediumBlock) + LBlockSize);
+  if BlockIsFree(LPNextMediumBlock)
+    and (MayMergeFreeMediumBlocks or (not BlockHasDebugInfo(LPNextMediumBlock))) then
   begin
-    {Combine with the next block, if it is free.}
-    LPNextMediumBlock := Pointer(PByte(APMediumBlock) + LBlockSize);
-    if BlockIsFree(LPNextMediumBlock) then
-    begin
-      LNextBlockSize := GetMediumBlockSize(LPNextMediumBlock);
-      Inc(LBlockSize, LNextBlockSize);
-      if LNextBlockSize >= CMinimumMediumBlockSize then
-        RemoveMediumFreeBlockFromBin(APMediumBlockManager, LPNextMediumBlock);
-    end;
+    LNextBlockSize := GetMediumBlockSize(LPNextMediumBlock);
 
-    {Combine with the previous block, if it is free.}
-    if PMediumBlockHeader(APMediumBlock)[-1].PreviousBlockIsFree then
-    begin
-      LPreviousBlockSize := PMediumFreeBlockFooter(APMediumBlock)[-1].MediumFreeBlockSize;
-      {This is the new current block}
-      APMediumBlock := Pointer(PByte(APMediumBlock) - LPreviousBlockSize);
-
-      Inc(LBlockSize, LPreviousBlockSize);
-      if LPreviousBlockSize >= CMinimumMediumBlockSize then
-        RemoveMediumFreeBlockFromBin(APMediumBlockManager, APMediumBlock);
-    end;
-
-    {Outside of debug mode medium blocks are combined, so debug info will be lost.}
-    SetMediumBlockHeader_SetSizeAndFlags(APMediumBlock, LBlockSize, True, False);
-
-  end
-  else
-  begin
-    {Medium blocks are not coalesced in debug mode, so just flag the block as free and leave the debug info flag as-is.}
-    SetBlockIsFreeFlag(APMediumBlock, True);
+    {Merge the next block into this one.}
+    Inc(LBlockSize, LNextBlockSize);
+    if LNextBlockSize >= CMinimumMediumBlockSize then
+      RemoveMediumFreeBlockFromBin(APMediumBlockManager, LPNextMediumBlock);
   end;
+
+  {Combine with the previous block, if it is free and we're outside debug mode.}
+  if PMediumBlockHeader(APMediumBlock)[-1].PreviousBlockIsFree
+    and MayMergeFreeMediumBlocks then
+  begin
+    LPreviousBlockSize := PMediumFreeBlockFooter(APMediumBlock)[-1].MediumFreeBlockSize;
+
+    {Merge this block into the previous one.  The previous block becomes the new current block.}
+    APMediumBlock := Pointer(PByte(APMediumBlock) - LPreviousBlockSize);
+    Inc(LBlockSize, LPreviousBlockSize);
+    if LPreviousBlockSize >= CMinimumMediumBlockSize then
+      RemoveMediumFreeBlockFromBin(APMediumBlockManager, APMediumBlock);
+  end;
+
+  {Flag this block as free, keeping the debug info (if there is any).}
+  SetMediumBlockHeader_SetSizeAndFlags(APMediumBlock, LBlockSize, True, BlockHasDebugInfo(APMediumBlock));
 
   {Is the entire medium block span free?  Normally the span will be freed, but if there is not a lot of space left in
   the sequential feed span and the largest free block bin is empty then the block is binned instead (if allowed by the
@@ -5258,7 +5611,7 @@ begin
       InsertMediumBlockIntoBin(APMediumBlockManager, APMediumBlock, LBlockSize);
 
     if AUnlockMediumBlockManager then
-      APMediumBlockManager.MediumBlockManagerLocked := 0;
+      ReleaseLock(APMediumBlockManager.MediumBlockManagerLocked);
 
     Result := 0;
   end
@@ -5271,7 +5624,7 @@ begin
     LPNextMediumBlockSpan.PreviousMediumBlockSpanHeader := LPPreviousMediumBlockSpan;
 
     if AUnlockMediumBlockManager then
-      APMediumBlockManager.MediumBlockManagerLocked := 0;
+      ReleaseLock(APMediumBlockManager.MediumBlockManagerLocked);
 
     {Free the entire span.}
     Result := OS_FreeVirtualMemory(APMediumBlockSpan, APMediumBlockSpan.SpanSize);
@@ -5317,8 +5670,6 @@ begin
   if AtomicCmpExchange(LPMediumBlockManager.MediumBlockManagerLocked, 1, 0) = 0 then
   begin
 
-    {Memory fence required for ARM here}
-
     if LPMediumBlockManager.PendingFreeList = nil then
     begin
       Result := FastMM_FreeMem_InternalFreeMediumBlock_ManagerAlreadyLocked(LPMediumBlockManager, LPMediumBlockSpan,
@@ -5341,9 +5692,21 @@ begin
     while True do
     begin
       LFirstPendingFreeBlock := LPMediumBlockManager.PendingFreeList;
-      PPointer(APMediumBlock)^ := LFirstPendingFreeBlock;
-      if AtomicCmpExchange(LPMediumBlockManager.PendingFreeList, APMediumBlock, LFirstPendingFreeBlock) = LFirstPendingFreeBlock then
-        Break;
+
+      {Try to catch an immediate double-free attempt on the same block.  A double-free nested deeper in the pending free
+      list will still not be caught, but this may help and it is cheap.}
+      if LFirstPendingFreeBlock <> APMediumBlock then
+      begin
+        PPointer(APMediumBlock)^ := LFirstPendingFreeBlock;
+        if AtomicCmpExchange(LPMediumBlockManager.PendingFreeList, APMediumBlock, LFirstPendingFreeBlock) = LFirstPendingFreeBlock then
+          Break;
+      end
+      else
+      begin
+        System.Error(reInvalidPtr);
+        Break; //Optimization - the compiler does not know that System.Error does not return
+      end;
+
     end;
 
     Result := 0;
@@ -5391,7 +5754,8 @@ begin
     Inc(APMediumBlockManager.LastMediumBlockSequentialFeedOffset.ABACounter);
     APMediumBlockManager.SequentialFeedMediumBlockSpan := LPNewSpan;
 
-    {May need a memory fence here for ARM.}
+    {Without the barrier an ARM CPU may make the new offset visible to other threads before the writes above.}
+    WeakMemoryOrderingBarrier;
 
     APMediumBlockManager.LastMediumBlockSequentialFeedOffset.IntegerValue := Integer(NativeInt(Result) - NativeInt(LPNewSpan));
   end
@@ -5419,9 +5783,9 @@ asm
   mov ebp, edx
 @TrySequentialFeedLoop:
 
-  {Get the old ABA counter and offset in edx:eax}
-  mov eax, TMediumBlockManager(esi).LastMediumBlockSequentialFeedOffset.IntegerValue
+  {Get the old ABA counter and offset in edx:eax.  The counter must be read first (see TIntegerWithABACounter).}
   mov edx, TMediumBlockManager(esi).LastMediumBlockSequentialFeedOffset.ABACounter
+  mov eax, TMediumBlockManager(esi).LastMediumBlockSequentialFeedOffset.IntegerValue
 
   {Get the available size in ecx, and check that it is sufficient.}
   lea ecx, [eax - CMediumBlockSpanHeaderSize]
@@ -5483,7 +5847,15 @@ begin
   {The arena is not necessarily locked, so we may have to try several times to split off a block.}
   while True do
   begin
+    {The counter must be read first if the two halves are read separately (see TIntegerWithABACounter).}
+{$ifdef 32Bit}
+    LPreviousLastSequentialFeedBlockOffset.ABACounter :=
+      APMediumBlockManager.LastMediumBlockSequentialFeedOffset.ABACounter;
+    LPreviousLastSequentialFeedBlockOffset.IntegerValue :=
+      APMediumBlockManager.LastMediumBlockSequentialFeedOffset.IntegerValue;
+{$else}
     LPreviousLastSequentialFeedBlockOffset := APMediumBlockManager.LastMediumBlockSequentialFeedOffset;
+{$endif}
 
     {Is there space available for at least the minimum size block?}
     LBlockSize := LPreviousLastSequentialFeedBlockOffset.IntegerValue - CMediumBlockSpanHeaderSize;
@@ -5496,6 +5868,9 @@ begin
       LNewLastSequentialFeedBlockOffset.IntegerAndABACounter := LPreviousLastSequentialFeedBlockOffset.IntegerAndABACounter
         - LBlockSize + (Int64(1) shl 32);
 
+      {The span must be read after the offset:  If an ARM CPU performed the reads in the opposite order then a new
+      offset could be paired with the previous span, and the AtomicCmpExchange below would not detect it.}
+      WeakMemoryOrderingBarrier;
       LPSequentialFeedSpan := APMediumBlockManager.SequentialFeedMediumBlockSpan;
 
       if AtomicCmpExchange(APMediumBlockManager.LastMediumBlockSequentialFeedOffset.IntegerAndABACounter,
@@ -5554,6 +5929,8 @@ begin
         if FastMM_FreeMem_InternalFreeMediumBlock_ManagerAlreadyLocked(
           APMediumBlockManager, LPMediumBlockSpan, Result, False) <> 0 then
         begin
+          {The arena must be unlocked before the error is raised, otherwise the leak check at shutdown will hang.}
+          ReleaseLock(APMediumBlockManager.MediumBlockManagerLocked);
           System.Error(reInvalidPtr);
         end;
       end;
@@ -5566,6 +5943,8 @@ begin
       if FastMM_FreeMem_InternalFreeMediumBlock_ManagerAlreadyLocked(
         APMediumBlockManager, LPMediumBlockSpan, LPPendingFreeBlock, False) <> 0 then
       begin
+        {The arena must be unlocked before the error is raised, otherwise the leak check at shutdown will hang.}
+        ReleaseLock(APMediumBlockManager.MediumBlockManagerLocked);
         System.Error(reInvalidPtr);
       end;
     end;
@@ -5585,7 +5964,7 @@ begin
       and (not CheckFreeDebugBlockIntact(Result)) then
     begin
       {The arena must be unlocked before the error is raised, otherwise the leak check at shutdown will hang.}
-      APMediumBlockManager.MediumBlockManagerLocked := 0;
+      ReleaseLock(APMediumBlockManager.MediumBlockManagerLocked);
       System.Error(reInvalidPtr);
     end;
 
@@ -5599,15 +5978,18 @@ begin
       {Split the block in two}
       LPSecondSplit := PMediumFreeBlockContent(PByte(Result) + LBestMatchBlockSize);
       LPMediumBlockSpan := GetMediumBlockSpan(Result);
-      SetMediumBlockHeader_SetSizeAndFlags(LPSecondSplit, LSecondSplitSize, True, False);
+      SetMediumBlockHeader_SetSizeAndFlags(LPSecondSplit, LSecondSplitSize, False, False);
       SetMediumBlockHeader_SetMediumBlockSpan(LPSecondSplit, LPMediumBlockSpan);
 
-      {The second split is an entirely new block so all the header fields must be set.}
+      {The second split is an entirely new block so all the header fields must be set.  The first split is in use.}
       SetMediumBlockHeader_SetIsSmallBlockSpan(LPSecondSplit, False);
+      PMediumBlockHeader(LPSecondSplit)[-1].PreviousBlockIsFree := False;
 
-      {Bin the second split.}
-      if LSecondSplitSize >= CMinimumMediumBlockSize then
-        InsertMediumBlockIntoBin(APMediumBlockManager, LPSecondSplit, LSecondSplitSize);
+      {Free the second split.  Unlike a block taken from a bin, a block taken from the pending free list was not free,
+      so the block following it may be free and the second split must be merged with it.  The first split is in use,
+      so the span cannot become entirely free and be released here.}
+      FastMM_FreeMem_InternalFreeMediumBlock_ManagerAlreadyLocked(APMediumBlockManager, LPMediumBlockSpan,
+        LPSecondSplit, False);
 
     end;
 
@@ -5895,7 +6277,7 @@ begin
   if BlockHasDebugInfo(Result)
     and (not CheckFreeDebugBlockIntact(Result)) then
   begin
-    APMediumBlockManager.MediumBlockManagerLocked := 0;
+    ReleaseLock(APMediumBlockManager.MediumBlockManagerLocked);
     System.Error(reInvalidPtr);
   end;
 
@@ -5925,7 +6307,7 @@ begin
   {Set the header for this block, clearing the debug info flag.}
   SetMediumBlockHeader_SetSizeAndFlags(Result, LBlockSize, False, False);
 
-  APMediumBlockManager.MediumBlockManagerLocked := 0;
+  ReleaseLock(APMediumBlockManager.MediumBlockManagerLocked);
 {$endif}
 end;
 
@@ -6006,8 +6388,7 @@ asm
   test al, al
   jnz @Attempt1NextManager
 
-  {1.1) Process pending free lists:  Scan the pending free lists for all medium block managers first, and reuse
-  a block that is of sufficient size if possible.}
+  {1.1) Process the pending free list of this arena, and reuse a block that is of sufficient size if possible.}
   cmp TMediumBlockManager(esi).PendingFreeList, 0
   je @Attempt1NoPendingFrees
   mov eax, esi
@@ -6186,7 +6567,6 @@ begin
       1.1) The pending free list
       1.2) From the medium block free lists}
 
-
     LPMediumBlockManager := @MediumBlockManagers[0];
     while True do
     begin
@@ -6201,15 +6581,14 @@ begin
         and (AtomicExchange(LPMediumBlockManager.MediumBlockManagerLocked, 1) = 0) then
       begin
 
-        {1.1) Process pending free lists:  Scan the pending free lists for all medium block managers first, and reuse
-        a block that is of sufficient size if possible.}
+        {1.1) Process the pending free list of this arena, and reuse a block that is of sufficient size if possible.}
         if LPMediumBlockManager.PendingFreeList <> nil then
         begin
           Result := FastMM_GetMem_GetMediumBlock_TryReusePendingFreeBlock(LPMediumBlockManager, AMinimumBlockSize,
             AOptimalBlockSize, AMaximumBlockSize);
           if Result <> nil then
           begin
-            LPMediumBlockManager.MediumBlockManagerLocked := 0;
+            ReleaseLock(LPMediumBlockManager.MediumBlockManagerLocked);
             Exit;
           end;
         end;
@@ -6223,7 +6602,7 @@ begin
         end;
 
         {A different thread grabbed the last block, unlock the manager and try the next arena.}
-        LPMediumBlockManager.MediumBlockManagerLocked := 0;
+        ReleaseLock(LPMediumBlockManager.MediumBlockManagerLocked);
       end;
 
       {Try the next arena.}
@@ -6267,7 +6646,6 @@ begin
       3.3) From the pending free list
       3.4) From a new sequential feed span.}
 
-
     LPMediumBlockManager := @MediumBlockManagers[0];
     while True do
     begin
@@ -6293,7 +6671,7 @@ begin
             AMinimumBlockSize, AOptimalBlockSize);
           if Result <> nil then
           begin
-            LPMediumBlockManager.MediumBlockManagerLocked := 0;
+            ReleaseLock(LPMediumBlockManager.MediumBlockManagerLocked);
             Exit;
           end;
         end;
@@ -6306,7 +6684,7 @@ begin
             AOptimalBlockSize, AMaximumBlockSize);
           if Result <> nil then
           begin
-            LPMediumBlockManager.MediumBlockManagerLocked := 0;
+            ReleaseLock(LPMediumBlockManager.MediumBlockManagerLocked);
             Exit;
           end;
         end;
@@ -6314,7 +6692,7 @@ begin
         {3.4) If we get here then there are no suitable free blocks, pending free blocks, and the current sequential
         feed span has no space:  Allocate a new sequential feed span and split off a block of the optimal size.}
         Result := FastMM_GetMem_GetMediumBlock_AllocateNewSequentialFeedSpan(LPMediumBlockManager, AOptimalBlockSize);
-        LPMediumBlockManager.MediumBlockManagerLocked := 0;
+        ReleaseLock(LPMediumBlockManager.MediumBlockManagerLocked);
         Exit;
       end;
 
@@ -6411,13 +6789,13 @@ begin
           SetMediumBlockHeader_SetSizeAndFlags(APointer, Integer(LNewBlockSize), False, False);
 
           {Unlock the medium blocks}
-          LPMediumBlockManager.MediumBlockManagerLocked := 0;
+          ReleaseLock(LPMediumBlockManager.MediumBlockManagerLocked);
 
           Exit(APointer);
         end;
 
         {Couldn't use the next block, because another thread grabbed it:  Unlock the medium blocks}
-        LPMediumBlockManager.MediumBlockManagerLocked := 0;
+        ReleaseLock(LPMediumBlockManager.MediumBlockManagerLocked);
       end;
     end;
   end;
@@ -6477,6 +6855,10 @@ begin
       {The second split is an entirely new block so all the header fields must be set.}
       SetMediumBlockHeader_SetIsSmallBlockSpan(LPNextBlock, False);
 
+      {FastMM_WalkBlocks may be stepping through this span by block size.  Without the barrier an ARM CPU may make the
+      new size visible to it before the header of the second split.}
+      WeakMemoryOrderingBarrier;
+
       {Adjust the size of this block.}
       SetMediumBlockHeader_SetSizeAndFlags(APointer, Integer(LNewBlockSize), False, False);
 
@@ -6510,12 +6892,12 @@ asm
   sub ecx, CMediumBlockHeaderSize
 
   cmp ecx, edx
-  jb FastMM_ReallocMem_ReallocMediumBlock_Upsize
+  jl FastMM_ReallocMem_ReallocMediumBlock_Upsize
 
   {The requested size must be less than half the current size or we don't bother resizing.}
   shr ecx, 1
   cmp ecx, edx
-  ja FastMM_ReallocMem_ReallocMediumBlock_Downsize
+  jg FastMM_ReallocMem_ReallocMediumBlock_Downsize
 {$else}
 var
   LOldUserSize: NativeInt;
@@ -6580,10 +6962,28 @@ begin
 
 end;
 
+function IsSmallBlock(APBlock: Pointer): Boolean; inline;
+begin
+  Result := (PSmallBlockHeader(APBlock)[-1].BlockStatusFlagsAndSpanOffset and CIsSmallBlockFlag) <> 0;
+end;
+
+function IsSmallBlockWithDebugInfo(APBlock: Pointer): Boolean; inline;
+begin
+  Result := (PSmallBlockHeader(APBlock)[-1].BlockStatusFlagsAndSpanOffset
+    and (CIsSmallBlockFlag + CHasDebugInfoFlag)) = CIsSmallBlockFlag + CHasDebugInfoFlag;
+end;
+
 function GetSpanForSmallBlock(APSmallBlock: Pointer): PSmallBlockSpanHeader; inline;
 begin
   Result := Pointer((NativeInt(APSmallBlock) and -CMediumBlockAlignment)
     - (CDropSmallBlockFlagsMask and PBlockStatusFlags(APSmallBlock)[-1]) shl CSmallBlockSpanOffsetBitShift);
+end;
+
+{Returns the small block type index of a small block manager, i.e. its index in its arena.}
+function GetSmallBlockTypeIndex(APSmallBlockManager: PSmallBlockManager): Byte; inline;
+begin
+  Result := Byte((NativeUInt(APSmallBlockManager) - NativeUInt(@SmallBlockManagers)) mod SizeOf(TSmallBlockArena)
+    div SizeOf(TSmallBlockManager));
 end;
 
 {Subroutine for FastMM_FreeMem_FreeSmallBlock.  The small block manager must already be locked.  Optionally unlocks the
@@ -6639,8 +7039,8 @@ asm
 
 @SpanIsEmpty:
   {In debug mode spans are never freed.}
-  cmp DebugModeCounter, 0
-  jg @DoNotFreeSpan
+  cmp MayFreeSmallBlockSpans, 1
+  jne @DoNotFreeSpan
   {Remove this span from the circular linked list of partially free spans for the block type.}
   mov edx, TSmallBlockSpanHeader(eax).PreviousPartiallyFreeSpan
   mov ebx, TSmallBlockSpanHeader(eax).NextPartiallyFreeSpan
@@ -6672,7 +7072,7 @@ begin
   {Is the entire span now free? -> Free it, unless debug mode is active.  BlocksInUse is set to the maximum that will
   fit in the span when the span is added as the sequential feed span, so this can only hit zero once all the blocks have
   been fed sequentially and subsequently freed.}
-  if (APSmallBlockSpan.BlocksInUse <> 0) or (DebugModeCounter > 0) then
+  if (APSmallBlockSpan.BlocksInUse <> 0) or (not MayFreeSmallBlockSpans) then
   begin
     LOldFirstFreeBlock := APSmallBlockSpan.FirstFreeBlock;
 
@@ -6698,7 +7098,9 @@ begin
 
     {Unlock the small block manager if required}
     if AUnlockSmallBlockManager then
-      APSmallBlockSpan.SmallBlockManager.SmallBlockManagerLocked := 0;
+      ReleaseLock(APSmallBlockSpan.SmallBlockManager.SmallBlockManagerLocked);
+
+    Result := 0;
   end
   else
   begin
@@ -6710,7 +7112,7 @@ begin
 
     {Unlock the small block manager if required}
     if AUnlockSmallBlockManager then
-      APSmallBlockSpan.SmallBlockManager.SmallBlockManagerLocked := 0;
+      ReleaseLock(APSmallBlockSpan.SmallBlockManager.SmallBlockManagerLocked);
 
     {Clear the small block span flag in the header of the medium block.  This is important in case the block is ever
     reused and allocated blocks subsequently enumerated.}
@@ -6720,10 +7122,8 @@ begin
     sequential feed range has been exhausted and all the blocks subsequently freed.}
 
     {Free the block pool}
-    FastMM_FreeMem_FreeMediumBlock(APSmallBlockSpan);
+    Result := FastMM_FreeMem_FreeMediumBlock(APSmallBlockSpan);
   end;
-
-  Result := 0;
 {$endif}
 end;
 
@@ -6766,8 +7166,6 @@ begin
   if AtomicCmpExchange(LPSmallBlockManager.SmallBlockManagerLocked, 1, 0) = 0 then
   begin
 
-    {ARM requires a memory fence here.}
-
     if LPSmallBlockManager.PendingFreeList = nil then
     begin
       Result := FastMM_FreeMem_FreeSmallBlock_ManagerAlreadyLocked(LPSmallBlockSpan, APSmallBlock, True);
@@ -6789,9 +7187,21 @@ begin
     while True do
     begin
       LOldFirstFreeBlock := LPSmallBlockManager.PendingFreeList;
-      PPointer(APSmallBlock)^ := LOldFirstFreeBlock;
-      if AtomicCmpExchange(LPSmallBlockManager.PendingFreeList, APSmallBlock, LOldFirstFreeBlock) = LOldFirstFreeBlock then
-        Break;
+
+      {Try to catch an immediate double-free attempt on the same block.  A double-free nested deeper in the pending free
+      list will still not be caught, but this may help and it is cheap.}
+      if LOldFirstFreeBlock <> APSmallBlock then
+      begin
+        PPointer(APSmallBlock)^ := LOldFirstFreeBlock;
+        if AtomicCmpExchange(LPSmallBlockManager.PendingFreeList, APSmallBlock, LOldFirstFreeBlock) = LOldFirstFreeBlock then
+          Break;
+      end
+      else
+      begin
+        System.Error(reInvalidPtr);
+        Break; //The compiler does not know that System.Error does not return
+      end;
+
     end;
     Result := 0;
   end;
@@ -6832,16 +7242,18 @@ asm
   movzx ecx, TSmallBlockManager(esi).BlockSize
   div ecx
 
-  {Update the medium block header to indicate that this medium block serves as a small block span.}
-  mov TMediumBlockHeader.IsSmallBlockSpan(ebx - CMediumBlockHeaderSize), True
-
   {Set up the block span.  Blocks that will eventually be fed sequentially are counted as in use.}
   mov TSmallBlockSpanHeader(ebx).SmallBlockManager, esi
   mov TSmallBlockSpanHeader(ebx).FirstFreeBlock, 0
   mov TSmallBlockSpanHeader(ebx).TotalBlocksInSpan, eax
   mov TSmallBlockSpanHeader(ebx).BlocksInUse, eax
 
-  {This is the new sequential feed span.  This must be set before the offset is set.}
+  {Update the medium block header to indicate that this medium block serves as a small block span.  This flag must be
+  set after the small block manager pointer in the header is set in case FastMM_WalkBlocks is scanning this medium
+  block concurrently.}
+  mov TMediumBlockHeader.IsSmallBlockSpan(ebx - CMediumBlockHeaderSize), True
+
+  {Set it as the sequential feed span.  This must be done before the sequential feed offset is set.}
   mov TSmallBlockManager(esi).SequentialFeedSmallBlockSpan, ebx
 
   {Get the offset of the last block in eax}
@@ -6849,7 +7261,7 @@ asm
   mul ecx
   add eax, CSmallBlockSpanHeaderSize
 
-  {Set the span up for sequential block serving}
+  {Set it up for sequential block serving.  The sequential feed span must be set before the sequential feed offset.}
   mov TSmallBlockManager(esi).LastSmallBlockSequentialFeedOffset.IntegerValue, eax
   mov TSmallBlockManager(esi).SmallBlockManagerLocked, 0
 
@@ -6881,37 +7293,46 @@ begin
   {Handle "out of memory".}
   if LPSmallBlockSpan = nil then
   begin
-    APSmallBlockManager.SmallBlockManagerLocked := 0;
+    ReleaseLock(APSmallBlockManager.SmallBlockManagerLocked);
     Exit(nil);
   end;
 
-  {Update the medium block header to indicate that this medium block serves as a small block span.}
-  SetMediumBlockHeader_SetIsSmallBlockSpan(LPSmallBlockSpan, True);
-
   LSpanSize := GetMediumBlockSize(LPSmallBlockSpan);
 
-  {Set up the block span}
-  LPSmallBlockSpan.SmallBlockManager := APSmallBlockManager;
-  LPSmallBlockSpan.FirstFreeBlock := nil;
-  {Set it as the sequential feed span.  This must be done before the sequential feed offset is set.}
-  APSmallBlockManager.SequentialFeedSmallBlockSpan := LPSmallBlockSpan;
   {Calculate the number of small blocks that will fit inside the span.  We need to account for the span header, as well
   as the difference in the medium and small block header sizes for the last block.  All the sequential feed blocks are
   initially marked as used.  This implies that the sequential feed span can never be freed until all blocks have been
   fed sequentially.}
   LTotalBlocksInSpan := (LSpanSize - (CSmallBlockSpanHeaderSize + CMediumBlockHeaderSize - CSmallBlockHeaderSize))
     div APSmallBlockManager.BlockSize;
+
+  {Set up the block span.  Blocks that will eventually be fed sequentially are counted as in use.}
+  LPSmallBlockSpan.SmallBlockManager := APSmallBlockManager;
+  LPSmallBlockSpan.FirstFreeBlock := nil;
   LPSmallBlockSpan.TotalBlocksInSpan := LTotalBlocksInSpan;
   LPSmallBlockSpan.BlocksInUse := LTotalBlocksInSpan;
 
-  {Memory fence required for ARM here.}
+  {Without the barrier an ARM CPU may make the flag below visible to other threads before the writes above.}
+  WeakMemoryOrderingBarrier;
 
-  {Set it up for sequential block serving}
+  {Update the medium block header to indicate that this medium block serves as a small block span.  This flag must be
+  set after the small block manager pointer in the header is set in case FastMM_WalkBlocks is scanning this medium
+  block concurrently.}
+  SetMediumBlockHeader_SetIsSmallBlockSpan(LPSmallBlockSpan, True);
+
+  {Set it as the sequential feed span.  This must be done before the sequential feed offset is set.}
+  APSmallBlockManager.SequentialFeedSmallBlockSpan := LPSmallBlockSpan;
+
+  {Without the barrier an ARM CPU may make the new offset visible to other threads before the writes above.}
+  WeakMemoryOrderingBarrier;
+
+  {Set it up for sequential block serving.  The sequential feed span must be set before the sequential feed offset.}
   LLastBlockOffset := CSmallBlockSpanHeaderSize + APSmallBlockManager.BlockSize * (LTotalBlocksInSpan - 1);
   APSmallBlockManager.LastSmallBlockSequentialFeedOffset.IntegerValue := LLastBlockOffset;
 
-  APSmallBlockManager.SmallBlockManagerLocked := 0;
+  ReleaseLock(APSmallBlockManager.SmallBlockManagerLocked);
 
+  {Return the last block in the span}
   Result := PByte(LPSmallBlockSpan) + LLastBlockOffset;
 
   {Set the header for the returned block.}
@@ -6933,9 +7354,9 @@ asm
   mov esi, eax
 @TrySequentialFeedLoop:
 
-  {Get the old ABA counter and offset in edx:eax}
-  mov eax, TSmallBlockManager(esi).LastSmallBlockSequentialFeedOffset.IntegerValue
+  {Get the old ABA counter and offset in edx:eax.  The counter must be read first (see TIntegerWithABACounter).}
   mov edx, TSmallBlockManager(esi).LastSmallBlockSequentialFeedOffset.ABACounter
+  mov eax, TSmallBlockManager(esi).LastSmallBlockSequentialFeedOffset.IntegerValue
 
   {Get the new ABA counter and offset in ecx:ebx}
   movzx edi, TSmallBlockManager(esi).BlockSize
@@ -7018,12 +7439,23 @@ var
 begin
   while True do
   begin
+    {The counter must be read first if the two halves are read separately (see TIntegerWithABACounter).}
+{$ifdef 32Bit}
+    LPreviousLastSequentialFeedBlockOffset.ABACounter :=
+      APSmallBlockManager.LastSmallBlockSequentialFeedOffset.ABACounter;
+    LPreviousLastSequentialFeedBlockOffset.IntegerValue :=
+      APSmallBlockManager.LastSmallBlockSequentialFeedOffset.IntegerValue;
+{$else}
     LPreviousLastSequentialFeedBlockOffset := APSmallBlockManager.LastSmallBlockSequentialFeedOffset;
+{$endif}
 
     {Subtract the block size and increment the ABA counter to the new sequential feed offset.}
     LNewLastSequentialFeedBlockOffset.IntegerAndABACounter := LPreviousLastSequentialFeedBlockOffset.IntegerAndABACounter
       - APSmallBlockManager.BlockSize + (Int64(1) shl 32);
 
+    {The span must be read after the offset:  If an ARM CPU performed the reads in the opposite order then a new offset
+    could be paired with the previous span, and the AtomicCmpExchange below would not detect it.}
+    WeakMemoryOrderingBarrier;
     LPSequentialFeedSpan := APSmallBlockManager.SequentialFeedSmallBlockSpan;
 
     if LPreviousLastSequentialFeedBlockOffset.IntegerValue <= CSmallBlockSpanHeaderSize then
@@ -7096,7 +7528,7 @@ begin
   if LPNextFreeBlock <> nil then
     FastMM_FreeMem_FreeSmallBlockChain(LPNextFreeBlock, True)
   else
-    APSmallBlockManager.SmallBlockManagerLocked := 0;
+    ReleaseLock(APSmallBlockManager.SmallBlockManagerLocked);
 
   {Does this block currently contain debug info?  If so, check the header and footer checksums as well as the debug
   fill pattern.}
@@ -7192,19 +7624,14 @@ begin
     LPNewFirstPartiallyFreeSpan.PreviousPartiallyFreeSpan := PSmallBlockSpanHeader(APSmallBlockManager);
   end;
 
-  {ARM requires a data memory barrier here to ensure that all prior writes have completed before the arena is unlocked.}
-
-  APSmallBlockManager.SmallBlockManagerLocked := 0;
+  ReleaseLock(APSmallBlockManager.SmallBlockManagerLocked);
 
   {Does this block currently contain debug info?  If so, check the header and footer checksums as well as the debug
   fill pattern.}
   if BlockHasDebugInfo(Result) then
   begin
     if not CheckFreeDebugBlockIntact(Result) then
-    begin
-      APSmallBlockManager.SmallBlockManagerLocked := 0;
       System.Error(reInvalidPtr);
-    end;
 
     {Reset the debug info flag in the block.}
     SetBlockHasDebugInfo(Result, False);
@@ -7213,21 +7640,35 @@ begin
 {$endif}
 end;
 
-{Tries to allocate a small block through the given small block manager.  If the manager has no available blocks, or
-it is locked, then the corresponding managers in other arenas are also tried.}
+{Tries to allocate a small block through the given small block manager:  The manager in the thread's own arena while
+small block arena affinity is switched on (see FastMM_GetMem), and the one in arena 0 while it is switched off.  The
+first attempt only takes a block that is already available, without waiting for a lock:  While affinity is on only the
+starting arena is tried, and while it is off every arena that has been set up is tried in turn.  The second attempt
+locks the manager in the starting arena, or if that is locked, the next unlocked one in the first SmallBlockArenaCount
+arenas (see FastMM_SetSmallBlockArenaCount), wrapping around from the last of them to the first.  It takes a block from
+that manager, or allocates a new span in it if it has none.  If the managers are all locked, the thread yields and
+starts again.
+
+So while affinity is on, a thread whose own arena is merely out of blocks allocates a new span in it, instead of taking
+blocks from other arenas:  Its own arena would otherwise stay empty, so it would keep coming back to the other arenas on
+later allocations, and free its blocks there.  New spans are only allocated in the first SmallBlockArenaCount arenas,
+and in a thread's own arena:  The arenas beyond them, which were set up before the number was lowered, do not grow.
+Their free blocks are reused by the threads that have them as their own arena, and while affinity is off by every
+thread, so they empty as their blocks are freed.}
 function FastMM_GetMem_GetSmallBlock(APSmallBlockManager: PSmallBlockManager): Pointer;
 {$ifdef X86ASM}
 asm
   {--------------Attempt 1--------------
-  Try to get a block from the first arena with an available block.  During the first attempt only memory that has
-  already been reserved for use by the block type will be used - no new spans will be allocated.
+  Try to get a block from the starting arena, or if small block arena affinity is switched off, from the first arena
+  with an available block.  During the first attempt only memory that has already been reserved for use by the block
+  type will be used - no new spans will be allocated.
 
   Try to obtain a block in this sequence:
     1) The pending free list
     2) From a partially free span
     3) From the sequential feed span}
 
-@Attempt1Loop:
+@Attempt1:
   {Is this manager currently locked?}
   cmp byte ptr TSmallBlockManager(eax).SmallBlockManagerLocked, 0
   jne @Attempt1TrySequentialFeed
@@ -7262,7 +7703,7 @@ asm
 @Attempt1TrySequentialFeed:
   {1.3) Could not reuse a free block nor a pending free block:  Try sequential feed.}
   cmp TSmallBlockManager(eax).LastSmallBlockSequentialFeedOffset.IntegerValue, CSmallBlockSpanHeaderSize
-  jle @Attempt1NoSequentialFeedBlockAvailable
+  jle @Attempt1Failed
   push eax
   call FastMM_GetMem_GetSmallBlock_TryGetBlockFromSequentialFeedSpan
   pop edx
@@ -7271,27 +7712,39 @@ asm
   ret
 @Attempt1SequentialFeedFailed:
   mov eax, edx
-@Attempt1NoSequentialFeedBlockAvailable:
-
-  {Is this the last arena?  If not, try the next one.}
-  cmp eax, offset SmallBlockManagers + CSmallBlockManagerSize * CSmallBlockTypeCount * (CFastMM_SmallBlockArenaCount - 1)
-  jnb @Attempt1Failed
-  add eax, CSmallBlockManagerSize * CSmallBlockTypeCount
-  jmp @Attempt1Loop
-
 @Attempt1Failed:
-  sub eax, CSmallBlockManagerSize * CSmallBlockTypeCount * (CFastMM_SmallBlockArenaCount - 1)
 
+  {If small block arena affinity is switched on (there is a TLS slot), only the starting arena is tried.}
+  cmp dword ptr CurrentSmallBlockArenaAffinityTLSIndex, CTEBTLSSlotCount
+  jb @Attempt2Start
+
+  {Otherwise the search started at arena 0:  Try the next arena, if this was not the last one.  The end of the arenas
+  is read once (see SmallBlockArenasEnd).}
+  add eax, CSmallBlockManagerSize * CSmallBlockTypeCount
+  mov edx, SmallBlockArenasEnd
+  cmp eax, edx
+  jb @Attempt1
+  {All the arenas have been tried:  Go back to the corresponding manager in arena 0.}
+  sub eax, edx
+  add eax, offset SmallBlockManagers
+
+@Attempt2Start:
   {--------------Attempt 2--------------
-  Lock the first unlocked arena and try again.  During the second attempt a new sequential feed span will be allocated
-  if there are no available blocks in the arena.
+  Lock the first unlocked arena, starting at the starting arena, and try again.  During the second attempt a new
+  sequential feed span will be allocated if there are no available blocks in the arena.  Only the first
+  SmallBlockArenaCount arenas (and the starting arena) are tried, so that new spans are only allocated in those arenas,
+  and in a thread's own arena:  Arenas beyond them are only used up, by the first attempt while affinity is switched
+  off, and as their blocks are freed.
 
   Try to obtain a block in this sequence:
     1) The pending free list
     2) From a partially free span
     3) From the sequential feed span
-    4) By allocating a new sequential feed span and splitting off a block from it}
+    4) By allocating a new sequential feed span and splitting off a block from it
 
+  ch counts down the arenas that are still to be tried.  Only cl is used for locking.}
+
+  mov ch, byte ptr SmallBlockArenaCount
 @Attempt2Loop:
 
   {Try to lock the manager}
@@ -7329,41 +7782,52 @@ asm
   jmp FastMM_GetMem_GetSmallBlock_AllocateNewSequentialFeedSpanAndUnlockArena;
 
 @Attempt2ManagerAlreadyLocked:
-  {Is this the last arena?  If not, try the next one.}
-  cmp eax, offset SmallBlockManagers + CSmallBlockManagerSize * CSmallBlockTypeCount * (CFastMM_SmallBlockArenaCount - 1)
-  jnb @Attempt2Failed
+  {Try the next arena, wrapping around from the last of the first SmallBlockArenaCount arenas to the first.  The end is
+  read once (see SmallBlockArenasInUseEnd).  Once all the arenas have been tried, this is the manager in the starting
+  arena again, unless the starting arena is beyond the others or their number changed.}
   add eax, CSmallBlockManagerSize * CSmallBlockTypeCount
-  jmp @Attempt2Loop
+  mov edx, SmallBlockArenasInUseEnd
+@Attempt2WrapAround:
+  cmp eax, edx
+  jb @Attempt2ArenaInRange
+  sub eax, edx
+  add eax, offset SmallBlockManagers
+  jmp @Attempt2WrapAround
+@Attempt2ArenaInRange:
+  dec ch
+  jnz @Attempt2Loop
 
-@Attempt2Failed:
-  sub eax, CSmallBlockManagerSize * CSmallBlockTypeCount * (CFastMM_SmallBlockArenaCount - 1)
-
-  {All arenas are currently locked:  Back off and start again at the first arena}
+  {All arenas are currently locked:  Back off and start again}
   push eax
   call LogSmallBlockThreadContentionAndYieldToOtherThread
   pop eax
-  jmp @Attempt1Loop
+  jmp @Attempt1
 {$else}
+var
+  LPStartingSmallBlockManager: PSmallBlockManager;
+  LArenasEnd: NativeUInt;
+  LArenasToTry: Integer;
 begin
+  LPStartingSmallBlockManager := APSmallBlockManager;
   while True do
   begin
 
     {--------------Attempt 1--------------
-    Try to get a block from the first arena with an available block.  During the first attempt only memory that has
-    already been reserved for use by the block type will be used - no new spans will be allocated.
+    Try to get a block from the starting arena, or if small block arena affinity is switched off, from the first arena
+    with an available block.  During the first attempt only memory that has already been reserved for use by the block
+    type will be used - no new spans will be allocated.
 
     Try to obtain a block in this sequence:
       1) The pending free list
       2) From a partially free span
       3) From the sequential feed span}
 
-    {Walk the arenas for this small block type until we find an unlocked arena that can be used to obtain a block.}
     while True do
     begin
 
-      {Atomic operations are very expensive, so in this first cycle through all the arenas we only try to lock the
-      small block manager if there is a very high probability that the lock will be successful, and if it is successful
-      that it will most likely have a block available.}
+      {Atomic operations are very expensive, so in this first attempt we only try to lock the small block manager if
+      there is a very high probability that the lock will be successful, and if it is successful that it will most
+      likely have a block available.}
       if APSmallBlockManager.SmallBlockManagerLocked = 0 then
       begin
 
@@ -7383,7 +7847,7 @@ begin
             Exit(FastMM_GetMem_GetSmallBlock_AllocateFreeBlockAndUnlockArena(APSmallBlockManager));
 
           {Other threads must have taken all the available blocks before the manager could be locked.}
-          APSmallBlockManager.SmallBlockManagerLocked := 0;
+          ReleaseLock(APSmallBlockManager.SmallBlockManagerLocked);
         end;
       end;
 
@@ -7396,19 +7860,31 @@ begin
           Exit;
       end;
 
-      {Could not obtain a block from this arena:  Move on to the next arena.}
-      if NativeUInt(APSmallBlockManager) < NativeUInt(@SmallBlockManagers[CFastMM_SmallBlockArenaCount - 1]) then
-        Inc(APSmallBlockManager, CSmallBlockTypeCount)
-      else
+      {If small block arena affinity is switched on, only the starting arena is tried.}
+{$ifdef PurePascal}
+      if SmallBlockArenaAffinityEnabled then
+{$else}
+      if CurrentSmallBlockArenaAffinityTLSIndex < CTEBTLSSlotCount then
+{$endif}
+        Break;
+
+      {Otherwise move on to the next arena, wrapping around from the last arena to the first.  Once all the arenas have
+      been tried, this is the manager in the starting arena again.}
+      Inc(APSmallBlockManager, CSmallBlockTypeCount);
+      LArenasEnd := SmallBlockArenasEnd;
+      if NativeUInt(APSmallBlockManager) >= LArenasEnd then
+        APSmallBlockManager := Pointer(NativeUInt(APSmallBlockManager) - LArenasEnd + NativeUInt(@SmallBlockManagers));
+      if APSmallBlockManager = LPStartingSmallBlockManager then
         Break;
 
     end;
-    {Go back to the corresponding manager in the first arena}
-    Dec(APSmallBlockManager, CSmallBlockTypeCount * (CFastMM_SmallBlockArenaCount - 1));
 
     {--------------Attempt 2--------------
-    Lock the first unlocked arena and try again.  During the second attempt a new sequential feed span will be allocated
-    if there are no available blocks in the arena.
+    Lock the first unlocked arena, starting at the starting arena, and try again.  During the second attempt a new
+    sequential feed span will be allocated if there are no available blocks in the arena.  Only the first
+    SmallBlockArenaCount arenas (and the starting arena) are tried, so that new spans are only allocated in those
+    arenas, and in a thread's own arena:  Arenas beyond them are only used up, by the first attempt while affinity is
+    switched off, and as their blocks are freed.
 
     Try to obtain a block in this sequence:
       1) The pending free list
@@ -7416,6 +7892,7 @@ begin
       3) From the sequential feed span
       4) By allocating a new sequential feed span and splitting off a block from it}
 
+    LArenasToTry := SmallBlockArenaCount;
     while True do
     begin
 
@@ -7437,7 +7914,7 @@ begin
           Result := FastMM_GetMem_GetSmallBlock_TryGetBlockFromSequentialFeedSpan(APSmallBlockManager);
           if Result <> nil then
           begin
-            APSmallBlockManager.SmallBlockManagerLocked := 0;
+            ReleaseLock(APSmallBlockManager.SmallBlockManagerLocked);
             Exit;
           end;
         end;
@@ -7447,21 +7924,293 @@ begin
 
       end;
 
-      {Try the next small block arena}
-      if NativeUInt(APSmallBlockManager) < NativeUInt(@SmallBlockManagers[CFastMM_SmallBlockArenaCount - 1]) then
-        Inc(APSmallBlockManager, CSmallBlockTypeCount)
-      else
+      {Try the next small block arena, wrapping around from the last of the first SmallBlockArenaCount arenas to the
+      first.  The end is read once (see SmallBlockArenasInUseEnd).}
+      Inc(APSmallBlockManager, CSmallBlockTypeCount);
+      LArenasEnd := SmallBlockArenasInUseEnd;
+      while NativeUInt(APSmallBlockManager) >= LArenasEnd do
+        APSmallBlockManager := Pointer(NativeUInt(APSmallBlockManager) - LArenasEnd + NativeUInt(@SmallBlockManagers));
+      Dec(LArenasToTry);
+      if LArenasToTry = 0 then
         Break;
     end;
-    Dec(APSmallBlockManager, CSmallBlockTypeCount * (CFastMM_SmallBlockArenaCount - 1));
 
     {--------------Back off--------------
-    All arenas are currently locked:  Back off and start again at the first arena}
+    All arenas are currently locked:  Back off and start again at the starting arena}
 
     LogSmallBlockThreadContentionAndYieldToOtherThread;
+    APSmallBlockManager := LPStartingSmallBlockManager;
 
   end;
 {$endif}
+end;
+
+{---------------------------------------------------------------------------------------------------------------------
+Small block arena affinity
+
+While the optimization strategy is mmosOptimizeForSpeed, small block arena affinity is switched on (except in debug
+mode):  Every thread is assigned a small block arena, so that threads do not contend for the same small block managers
+(and their cache lines), and threads only share an arena when there are more live threads than arenas.  On its first
+small block allocation a thread is assigned the one of the first SmallBlockArenaCount arenas with the fewest live
+threads, the lowest numbered of them, and it allocates its small blocks there:  When its arena is out of blocks a new
+span is allocated in it, and another arena is only used while its own is locked (see FastMM_GetMem_GetSmallBlock).
+Threads that come and go thus keep reusing the same few arenas:  The free blocks that ended threads left behind in their
+arenas are reused, and the arenas that are not needed are left alone.  The assembler versions of FastMM_GetMem keep a
+pointer to the thread's arena in a TLS slot, which they read directly from the TEB.  The Pascal version keeps it in a
+threadvar.  An FLS slot is used to notice when a thread ends, so that its arena's count can be decremented.  Without an
+FLS slot the numbers of live threads are not known, and the arenas are assigned in turn instead.
+
+The slots are allocated when FastMM is installed, and kept until it is uninstalled or finalized, or switches to a shared
+memory manager (see AllocateSmallBlockArenaAffinitySlots).  Affinity is switched on while the optimization strategy is
+mmosOptimizeForSpeed and debug mode is off (see UpdateSmallBlockArenaAffinity), provided that the assembler versions got
+a TLS slot they can read from the TEB.  While it is switched off every thread starts at arena 0, and searches the other
+arenas in turn, as it did before there was arena affinity.  When affinity is switched off and on again, threads resume
+the arenas they had before, and stay counted in the meantime.
+---------------------------------------------------------------------------------------------------------------------}
+
+{The fiber local storage functions.  They are looked up at runtime by BindFLSFunctions instead of being imported:  The
+Winapi.Windows unit of older Delphi versions does not declare them, and if a version of Windows did not have them, an
+import would stop the program from loading at all.  All three are nil if the functions are not available.}
+var
+  OS_FLSAlloc: function(ACallback: Pointer): Cardinal; stdcall;
+  OS_FLSFree: function(AFLSIndex: Cardinal): BOOL; stdcall;
+  OS_FLSSetValue: function(AFLSIndex: Cardinal; AFLSData: Pointer): BOOL; stdcall;
+
+{$ifdef PurePascal}
+threadvar
+  {The small block arena of the current thread, or nil until the first small block allocation by the thread.}
+  SmallBlockArenaOfThread: PSmallBlockArena;
+{$endif}
+
+{Looks up the fiber local storage functions in kernel32.dll, unless they have already been found.  Either all three
+are assigned afterwards, or none.}
+procedure BindFLSFunctions;
+var
+  LKernel32Handle: HMODULE;
+  LFLSAlloc, LFLSFree, LFLSSetValue: Pointer;
+begin
+  if Assigned(OS_FLSAlloc) then
+    Exit;
+
+  LKernel32Handle := Winapi.Windows.GetModuleHandle('kernel32.dll');
+  if LKernel32Handle = 0 then
+    Exit;
+  LFLSAlloc := Winapi.Windows.GetProcAddress(LKernel32Handle, PAnsiChar('FlsAlloc'));
+  LFLSFree := Winapi.Windows.GetProcAddress(LKernel32Handle, PAnsiChar('FlsFree'));
+  LFLSSetValue := Winapi.Windows.GetProcAddress(LKernel32Handle, PAnsiChar('FlsSetValue'));
+  if (LFLSAlloc = nil) or (LFLSFree = nil) or (LFLSSetValue = nil) then
+    Exit;
+
+  @OS_FLSFree := LFLSFree;
+  @OS_FLSSetValue := LFLSSetValue;
+  @OS_FLSAlloc := LFLSAlloc;
+end;
+
+{Called by Windows when a thread that was counted in the load of a small block arena ends, with the thread's arena in
+AData.  When the FLS slot is freed it is also called for every live thread that was counted.}
+procedure SmallBlockArenaThreadEnded(AData: Pointer); stdcall;
+var
+  LArenaIndex: NativeUInt;
+begin
+  LArenaIndex := (NativeUInt(AData) - NativeUInt(@SmallBlockManagers)) div SizeOf(TSmallBlockArena);
+  if LArenaIndex < CFastMM_MaxSmallBlockArenaCount then
+    AtomicDecrement(SmallBlockArenaThreadCounts[LArenaIndex]);
+end;
+
+{Allocates the slots used for small block arena affinity, when FastMM is installed.  They are kept until it is
+uninstalled or finalized, or switches to a shared memory manager (see FreeSmallBlockArenaAffinitySlots), whatever the
+optimization strategy:  Other code in the process could take a slot that was freed, and a slot that is allocated later
+is less likely to be one of the TLS slots in the TEB.  Affinity is switched on and off by
+SetSmallBlockArenaAffinityActive.
+
+For the assembler versions of FastMM_GetMem there is a TLS slot that holds the arena of each thread.  Only the TLS slots
+in the TEB can be read directly, so a TLS slot with a higher index is given back:  Affinity is then never switched on.
+There is also an FLS slot that is used to notice when a thread ends.  Without an FLS slot (none was free, or Windows
+does not have the fiber local storage functions), thread ends are not noticed and the arenas are simply assigned in
+turn.
+
+The slots are only changed under SetMemoryManagerLock:  FastMM may be installed and uninstalled, and the optimization
+strategy changed, by any thread at any time.  The caller of this procedure, SetSmallBlockArenaAffinityActive and
+FreeSmallBlockArenaAffinitySlots must hold the lock.}
+procedure AllocateSmallBlockArenaAffinitySlots;
+{$ifndef PurePascal}
+var
+  LTLSIndex: Cardinal;
+{$endif}
+begin
+  if SmallBlockArenaAffinitySlotsAllocated then
+    Exit;
+
+{$ifndef PurePascal}
+  LTLSIndex := Winapi.Windows.TlsAlloc;
+  if LTLSIndex = CNoSmallBlockArenaAffinityTLSIndex then
+    Exit;
+  if LTLSIndex >= CTEBTLSSlotCount then
+  begin
+    Winapi.Windows.TlsFree(LTLSIndex);
+    Exit;
+  end;
+  ReservedSmallBlockArenaAffinityTLSIndex := LTLSIndex;
+{$endif}
+
+  BindFLSFunctions;
+  if Assigned(OS_FLSAlloc) then
+    SmallBlockArenaFLSIndex := OS_FLSAlloc(@SmallBlockArenaThreadEnded);
+
+  SmallBlockArenaAffinitySlotsAllocated := True;
+end;
+
+{Switches small block arena affinity on or off.  It can only be switched on while the slots are allocated.  While it is
+switched off every small block allocation starts at arena 0, but threads keep their arenas (and stay counted), and
+resume them when it is switched on again.  The caller must hold SetMemoryManagerLock.}
+procedure SetSmallBlockArenaAffinityActive(AActive: Boolean);
+begin
+  AActive := AActive and SmallBlockArenaAffinitySlotsAllocated;
+{$ifdef PurePascal}
+  SmallBlockArenaAffinityEnabled := AActive;
+{$else}
+  if AActive then
+    CurrentSmallBlockArenaAffinityTLSIndex := ReservedSmallBlockArenaAffinityTLSIndex
+  else
+    CurrentSmallBlockArenaAffinityTLSIndex := CNoSmallBlockArenaAffinityTLSIndex;
+{$endif}
+end;
+
+{Frees the slots allocated by AllocateSmallBlockArenaAffinitySlots, when FastMM is uninstalled or finalized, or switches
+to a shared memory manager.  Affinity is switched off first.  Freeing the FLS slot calls SmallBlockArenaThreadEnded for
+every live thread that was counted, so the counts go back to zero:  A thread that is being given an arena at the same
+time takes itself off again, since its arena can then not be stored, or its FLS value not set.  The caller must hold
+SetMemoryManagerLock.}
+procedure FreeSmallBlockArenaAffinitySlots;
+var
+  LFLSIndex: Cardinal;
+{$ifndef PurePascal}
+  LTLSIndex: Cardinal;
+{$endif}
+begin
+  {Switch affinity off first:  From now on small block allocations start at arena 0.}
+{$ifdef PurePascal}
+  SmallBlockArenaAffinityEnabled := False;
+{$else}
+  CurrentSmallBlockArenaAffinityTLSIndex := CNoSmallBlockArenaAffinityTLSIndex;
+  LTLSIndex := ReservedSmallBlockArenaAffinityTLSIndex;
+  ReservedSmallBlockArenaAffinityTLSIndex := CNoSmallBlockArenaAffinityTLSIndex;
+{$endif}
+  SmallBlockArenaAffinitySlotsAllocated := False;
+
+  {SmallBlockArenaThreadEnded does not take SetMemoryManagerLock, so it is safe to call FlsFree while holding it.}
+  LFLSIndex := SmallBlockArenaFLSIndex;
+  if LFLSIndex <> CNoSmallBlockArenaFLSIndex then
+  begin
+    SmallBlockArenaFLSIndex := CNoSmallBlockArenaFLSIndex;
+    OS_FLSFree(LFLSIndex);
+  end;
+
+{$ifndef PurePascal}
+  if LTLSIndex <> CNoSmallBlockArenaAffinityTLSIndex then
+    Winapi.Windows.TlsFree(LTLSIndex);
+{$endif}
+end;
+
+{$ifndef PurePascal}
+{Stores a value in a TLS slot of the current thread.  ATLSIndex must be less than CTEBTLSSlotCount.  For such an index
+this is what TlsSetValue does, but without the call into the operating system.}
+procedure SetTEBTLSSlot(ATLSIndex: Cardinal; AValue: Pointer);
+{$ifdef X86ASM}
+asm
+  mov dword ptr fs:[eax * 4 + CTEBTLSSlotsOffset], edx
+end;
+{$else}
+asm
+  .noframe
+  mov eax, ecx
+  mov qword ptr gs:[rax * 8 + CTEBTLSSlotsOffset], rdx
+end;
+{$endif}
+{$endif}
+
+{Returns the index of the small block arena with the fewest live threads, of the first SmallBlockArenaCount arenas, and
+counts the current thread in it.  Of the arenas with the fewest threads the lowest numbered one is chosen, so that
+threads that come and go keep reusing the same few arenas.  The thread is counted with a compare and exchange, and the
+search is repeated if another thread changed the count in the meantime:  Threads that start at the same time could
+otherwise all read the counts before any of them is counted, and all be assigned the same arena.}
+function ClaimLeastLoadedSmallBlockArena: Integer;
+var
+  LArenaIndex, LArenaCount, LThreadCount, LLowestThreadCount: Integer;
+begin
+  repeat
+    {The number of arenas may be changed by another thread, so it is read once.}
+    LArenaCount := SmallBlockArenaCount;
+    Result := 0;
+    LLowestThreadCount := SmallBlockArenaThreadCounts[0];
+    for LArenaIndex := 1 to LArenaCount - 1 do
+    begin
+      LThreadCount := SmallBlockArenaThreadCounts[LArenaIndex];
+      if LThreadCount < LLowestThreadCount then
+      begin
+        Result := LArenaIndex;
+        LLowestThreadCount := LThreadCount;
+      end;
+    end;
+  until AtomicCmpExchange(SmallBlockArenaThreadCounts[Result], LLowestThreadCount + 1, LLowestThreadCount)
+    = LLowestThreadCount;
+end;
+
+{Returns the index of the next small block arena in turn, of the first SmallBlockArenaCount arenas.  This is how arenas
+are assigned without an FLS slot:  Thread ends are then not noticed, so the numbers of live threads are not known.}
+function GetNextSmallBlockArenaIndex: Integer;
+begin
+  Result := Integer(Cardinal(AtomicIncrement(SmallBlockArenaAffinityCounter)) mod Cardinal(SmallBlockArenaCount));
+end;
+
+{Called by FastMM_GetMem for the first small block allocation by a thread:  Assigns the small block arena with the
+fewest live threads to the thread (without an FLS slot, the next arena in turn), and then allocates the block from that
+arena.}
+function FastMM_GetMem_GetSmallBlock_AssignArena(ASmallBlockTypeIndex: NativeUInt): Pointer;
+var
+  LArenaIndex: Integer;
+  LPSmallBlockArena: PSmallBlockArena;
+  LFLSIndex, LLastError: Cardinal;
+  LArenaStored: Boolean;
+{$ifndef PurePascal}
+  LTLSIndex: Cardinal;
+{$endif}
+begin
+  {A thread is only counted if its end will be noticed, which needs an FLS slot.  It is counted before its arena is
+  stored, and taken off again if that fails.}
+  LFLSIndex := SmallBlockArenaFLSIndex;
+  if LFLSIndex <> CNoSmallBlockArenaFLSIndex then
+    LArenaIndex := ClaimLeastLoadedSmallBlockArena
+  else
+    LArenaIndex := GetNextSmallBlockArenaIndex;
+  LPSmallBlockArena := @SmallBlockManagers[LArenaIndex];
+
+  {Storing the arena (in a threadvar) and setting the FLS value may change the last error code, which GetMem must
+  preserve.}
+  LLastError := Winapi.Windows.GetLastError;
+
+  {Store the arena of the thread.  The assembler versions of FastMM_GetMem keep it in the current TLS slot, but there
+  may be none any more:  Affinity may have been switched off in the meantime (see SetSmallBlockArenaAffinityActive).}
+{$ifdef PurePascal}
+  SmallBlockArenaOfThread := LPSmallBlockArena;
+  LArenaStored := True;
+{$else}
+  LTLSIndex := CurrentSmallBlockArenaAffinityTLSIndex;
+  LArenaStored := LTLSIndex < CTEBTLSSlotCount;
+  if LArenaStored then
+    SetTEBTLSSlot(LTLSIndex, LPSmallBlockArena);
+{$endif}
+
+  {The thread stays counted only if its arena was stored, and its end will be noticed, which needs a value in its
+  FLS slot.}
+  if LFLSIndex <> CNoSmallBlockArenaFLSIndex then
+  begin
+    if not (LArenaStored and OS_FLSSetValue(LFLSIndex, LPSmallBlockArena)) then
+      AtomicDecrement(SmallBlockArenaThreadCounts[LArenaIndex]);
+  end;
+  Winapi.Windows.SetLastError(LLastError);
+
+  Result := FastMM_GetMem_GetSmallBlock(@LPSmallBlockArena[ASmallBlockTypeIndex]);
 end;
 
 function FastMM_ReallocMem_ReallocSmallBlock(APointer: Pointer; ANewUserSize: NativeInt): Pointer;
@@ -7559,8 +8308,10 @@ begin
 
   {Get the available size inside blocks of this type.}
   LOldUserSize := LPSmallBlockManager.BlockSize - CSmallBlockHeaderSize;
-  {Is it an upsize or a downsize?}
-  if LOldUserSize >= ANewUserSize then
+  {Is it an upsize or a downsize?  There is a bug in the X86 assembly language code path of the RTL that lets through
+  negative values for ANewUserSize, so we need to treat ANewUserSize as unsigned in order to ensure that this call fails
+  for bad input.}
+  if NativeUInt(LOldUserSize) >= NativeUInt(ANewUserSize) then
   begin
     {It's a downsize.  Do we need to allocate a smaller block?  Only if the new block size is less than a quarter of
     the available size less SmallBlockDownsizeCheckAdder bytes}
@@ -7592,8 +8343,8 @@ begin
     {Must grow with at least 100% + x bytes}
     LNewUserSize := LOldUserSize shl 1 + CSmallBlockUpsizeAdder;
 
-    {Still not large enough?}
-    if LNewUserSize < ANewUserSize then
+    {Still not large enough?  ANewUserSize is again treated as unsigned in order to catch bad (negative) input.}
+    if NativeUInt(LNewUserSize) < NativeUInt(ANewUserSize) then
       LNewUserSize := ANewUserSize;
 
     {Allocate the new block, move the old data across and then free the old block.}
@@ -7624,7 +8375,25 @@ asm
   add eax, 1
   shr eax, CSmallBlockGranularityBits
   movzx eax, byte ptr SmallBlockTypeLookup[eax]
-  {Get a pointer to the small block manager for arena 0 in eax}
+  {While small block arena affinity is switched on (the optimization strategy is mmosOptimizeForSpeed and debug mode is
+  off), every thread is assigned a small block arena, so that threads do not all contend for the same small block
+  managers (and their cache lines).  A pointer to the arena is kept in a TLS slot, which is read directly from the TEB:
+  TlsGetValue would be a call, and it resets the last error code.  The slot holds nil until the first small block
+  allocation by the thread, which assigns the arena.  While affinity is switched off there is no TLS slot
+  (CurrentSmallBlockArenaAffinityTLSIndex is CNoSmallBlockArenaAffinityTLSIndex), and every thread starts at arena 0.}
+  mov edx, CurrentSmallBlockArenaAffinityTLSIndex
+  cmp edx, CTEBTLSSlotCount - 1
+  ja @NoSmallBlockArenaAffinityTLSSlot
+  mov edx, dword ptr fs:[edx * 4 + CTEBTLSSlotsOffset]
+  test edx, edx
+  jz FastMM_GetMem_GetSmallBlock_AssignArena
+  {Get a pointer to the small block manager in the thread's arena in eax}
+  shl eax, CSmallBlockManagerSizeBits
+  add eax, edx
+  jmp FastMM_GetMem_GetSmallBlock
+@NoSmallBlockArenaAffinityTLSSlot:
+  {There is no TLS slot (affinity is switched off, FastMM is not installed, or every TLS slot in the TEB was taken):
+  Get a pointer to the small block manager for arena 0 in eax}
   shl eax, CSmallBlockManagerSizeBits
   add eax, offset SmallBlockManagers
   jmp FastMM_GetMem_GetSmallBlock
@@ -7666,7 +8435,25 @@ asm
   shr ecx, CSmallBlockGranularityBits
   lea rdx, SmallBlockTypeLookup
   movzx ecx, byte ptr [rdx + rcx]
-  {Get a pointer to the small block manager for arena 0 in rcx}
+  {While small block arena affinity is switched on (the optimization strategy is mmosOptimizeForSpeed and debug mode is
+  off), every thread is assigned a small block arena, so that threads do not all contend for the same small block
+  managers (and their cache lines).  A pointer to the arena is kept in a TLS slot, which is read directly from the TEB:
+  TlsGetValue would be a call, and it resets the last error code.  The slot holds nil until the first small block
+  allocation by the thread, which assigns the arena.  While affinity is switched off there is no TLS slot
+  (CurrentSmallBlockArenaAffinityTLSIndex is CNoSmallBlockArenaAffinityTLSIndex), and every thread starts at arena 0.}
+  mov eax, CurrentSmallBlockArenaAffinityTLSIndex
+  cmp eax, CTEBTLSSlotCount - 1
+  ja @NoSmallBlockArenaAffinityTLSSlot
+  mov rdx, qword ptr gs:[rax * 8 + CTEBTLSSlotsOffset]
+  test rdx, rdx
+  jz FastMM_GetMem_GetSmallBlock_AssignArena
+  {Get a pointer to the small block manager in the thread's arena in rcx}
+  shl rcx, CSmallBlockManagerSizeBits
+  add rcx, rdx
+  jmp FastMM_GetMem_GetSmallBlock
+@NoSmallBlockArenaAffinityTLSSlot:
+  {There is no TLS slot (affinity is switched off, FastMM is not installed, or every TLS slot in the TEB was taken):
+  Get a pointer to the small block manager for arena 0 in rcx}
   shl rcx, CSmallBlockManagerSizeBits
   lea rdx, SmallBlockManagers
   add rcx, rdx
@@ -7702,16 +8489,41 @@ asm
 {$endif}
 {$else}
 var
-  LPSmallBlockManager: PSmallBlockManager;
+  LPSmallBlockArena: PSmallBlockArena;
   LSmallBlockTypeIndex: Integer;
+{$ifndef LLVM}
+  LLastError: Cardinal;
+{$endif}
 begin
   {Is it a small block allocation request?}
   if NativeUInt(ASize) <= (CMaximumSmallBlockSize - CSmallBlockHeaderSize) then
   begin
-    {Convert the size to a pointer to the corresponding manager in the first arena.}
     LSmallBlockTypeIndex := SmallBlockTypeLookup[(NativeUInt(ASize) + (CSmallBlockHeaderSize - 1)) shr CSmallBlockGranularityBits];
-    LPSmallBlockManager := @SmallBlockManagers[0][LSmallBlockTypeIndex];
-    Result := FastMM_GetMem_GetSmallBlock(LPSmallBlockManager);
+    {While small block arena affinity is switched on (the optimization strategy is mmosOptimizeForSpeed and debug mode
+    is off), every thread is assigned a small block arena, so that threads do not all contend for the same small block
+    managers (and their cache lines).  It is assigned on the first small block allocation by the thread.  While affinity
+    is switched off every thread starts at arena 0.}
+    if SmallBlockArenaAffinityEnabled then
+    begin
+      {The arena of the thread is kept in a threadvar.  With the classic compilers a threadvar in a library or package
+      is read through TlsGetValue, which resets the last error code that GetMem must preserve, so the last error code is
+      saved and restored around the read.  (The classic compilers only use this Pascal version when PurePascal is
+      defined, which is normally for debugging, so the cost does not matter.)  The LLVM based compilers (for ARM64EC,
+      from Delphi 13) read a threadvar through native thread local storage, which leaves the last error code alone.}
+{$ifndef LLVM}
+      LLastError := Winapi.Windows.GetLastError;
+{$endif}
+      LPSmallBlockArena := SmallBlockArenaOfThread;
+{$ifndef LLVM}
+      Winapi.Windows.SetLastError(LLastError);
+{$endif}
+      if LPSmallBlockArena <> nil then
+        Result := FastMM_GetMem_GetSmallBlock(@LPSmallBlockArena[LSmallBlockTypeIndex])
+      else
+        Result := FastMM_GetMem_GetSmallBlock_AssignArena(LSmallBlockTypeIndex);
+    end
+    else
+      Result := FastMM_GetMem_GetSmallBlock(@SmallBlockManagers[0][LSmallBlockTypeIndex]);
   end
   else
   begin
@@ -7801,6 +8613,15 @@ asm
   {The small block manager is currently locked, so we need to add this block to its pending free list.}
 @ManagerCurrentlyLocked:
   mov eax, TSmallBlockManager(esi).PendingFreeList
+
+  {Try to catch an immediate double-free attempt on the same block.  A double-free nested deeper in the pending free
+  list will still not be caught, but this may help and it is cheap.}
+  cmp eax, edx
+  jne @NotDoubleFreeAttempt
+  mov al, reInvalidPtr
+  call System.Error
+@NotDoubleFreeAttempt:
+
   mov [edx], eax
   lock cmpxchg TSmallBlockManager(esi).PendingFreeList, edx
   jne @ManagerCurrentlyLocked
@@ -7822,8 +8643,7 @@ asm
   cmp edx, CIsDebugBlockFlag
   je FastMM_FreeMem_FreeDebugBlock
 
-  xor edx,edx
-  jmp HandleInvalidFreeMemOrReallocMem
+  jmp HandleInvalidFreeMem
 {$else}
 
   {--------x64 Assembly language codepath---------}
@@ -7886,6 +8706,15 @@ asm
   {The small block manager is currently locked, so we need to add this block to its pending free list.}
 @ManagerCurrentlyLocked:
   mov rax, TSmallBlockManager(rsi).PendingFreeList
+
+  {Try to catch an immediate double-free attempt on the same block.  A double-free nested deeper in the pending free
+  list will still not be caught, but this may help and it is cheap.}
+  cmp rax, rdx
+  jne @NotDoubleFreeAttempt
+  mov cl, reInvalidPtr
+  call System.Error
+@NotDoubleFreeAttempt:
+
   mov [rdx], rax
   lock cmpxchg TSmallBlockManager(rsi).PendingFreeList, rdx
   jne @ManagerCurrentlyLocked
@@ -7906,10 +8735,11 @@ asm
 
   cmp edx, CIsLargeBlockFlag
   je FastMM_FreeMem_FreeLargeBlock
+
   cmp eax, CIsDebugBlockFlag
   je FastMM_FreeMem_FreeDebugBlock
-  xor edx,edx
-  jmp HandleInvalidFreeMemOrReallocMem
+
+  jmp HandleInvalidFreeMem
 @Done:
 
 {$endif}
@@ -7945,7 +8775,7 @@ begin
         end
         else
         begin
-          Result := HandleInvalidFreeMemOrReallocMem(APointer, False);
+          Result := HandleInvalidFreeMem(APointer);
         end;
       end;
     end;
@@ -7993,8 +8823,7 @@ asm
   cmp word ptr [eax - CBlockStatusFlagsSize], CIsDebugBlockFlag
   je FastMM_ReallocMem_ReallocDebugBlock
 
-  xor edx,edx
-  jmp HandleInvalidFreeMemOrReallocMem
+  jmp HandleInvalidReallocMem
 {$else}
   {--------x64 Assembly language codepath---------}
   .noframe
@@ -8018,8 +8847,7 @@ asm
   cmp r8d, CIsDebugBlockFlag
   je FastMM_ReallocMem_ReallocDebugBlock
 
-  xor edx,edx
-  jmp HandleInvalidFreeMemOrReallocMem
+  jmp HandleInvalidReallocMem
 
 {$endif}
 {$else}
@@ -8055,14 +8883,91 @@ begin
         end
         else
         begin
-          HandleInvalidFreeMemOrReallocMem(APointer, True);
-          Result := nil;
+          Result := HandleInvalidReallocMem(APointer);
         end;
       end;
 
     end;
   end;
 {$endif}
+end;
+
+{The ReallocMem entry point while the content of allocated or freed blocks is being erased.  FastMM_ReallocMem frees
+the old block, or the part of it that is no longer needed, without erasing it, and does not fill the space that it adds.
+This routine therefore only resizes a block in place if nothing would be freed, and otherwise moves it through the
+erasing GetMem and FreeMem routines.  The thresholds for moving a block and the margins for growing it are those of
+FastMM_ReallocMem.}
+function FastMM_ReallocMem_EraseBlockContent(APointer: Pointer; ANewSize: NativeInt): Pointer;
+var
+  LBlockHeader: Integer;
+  LIsSmallBlock, LResizeInPlace: Boolean;
+  LAvailableSize, LNewAllocSize, LMoveSize: NativeInt;
+begin
+  LBlockHeader := PBlockStatusFlags(APointer)[-1];
+
+  {Blocks with debug information, invalid pointers and negative sizes are left to FastMM_ReallocMem.  The debug block
+  routines erase debug blocks when they are freed.}
+  if (ANewSize < 0)
+    or ((LBlockHeader and (CBlockIsFreeFlag or CIsSmallBlockFlag) <> CIsSmallBlockFlag)
+      and (LBlockHeader and (not CHasDebugInfoFlag) <> CIsMediumBlockFlag)
+      and (LBlockHeader and (not CHasDebugInfoFlag) <> CIsLargeBlockFlag)) then
+  begin
+    Exit(FastMM_ReallocMem(APointer, ANewSize));
+  end;
+
+  LIsSmallBlock := LBlockHeader and CIsSmallBlockFlag <> 0;
+  LAvailableSize := FastMM_BlockMaximumUserBytes(APointer);
+
+  if ANewSize > LAvailableSize then
+  begin
+    {Grow by the same margin as FastMM_ReallocMem, so that the block is not moved again on every subsequent upsize.}
+    if LIsSmallBlock then
+      LNewAllocSize := LAvailableSize shl 1 + CSmallBlockUpsizeAdder
+    else
+      LNewAllocSize := LAvailableSize + (LAvailableSize shr 2);
+    if LNewAllocSize < ANewSize then
+      LNewAllocSize := ANewSize;
+    LMoveSize := FastMM_BlockCurrentUserBytes(APointer);
+  end
+  else
+  begin
+    {The new size fits:  The block is kept unless the new size is less than a quarter (small blocks) or half (medium
+    and large blocks) of the available size.}
+    if LIsSmallBlock then
+      LResizeInPlace := (ANewSize shl 2 + CSmallBlockDownsizeCheckAdder) >= LAvailableSize
+    else
+      LResizeInPlace := ANewSize >= (LAvailableSize shr 1);
+
+    if LResizeInPlace then
+    begin
+      {The requested size is stored for large blocks.}
+      if LBlockHeader and (not CHasDebugInfoFlag) = CIsLargeBlockFlag then
+        PLargeBlockHeader(APointer)[-1].UserAllocatedSize := ANewSize;
+      Exit(APointer);
+    end;
+
+    LNewAllocSize := ANewSize;
+    LMoveSize := ANewSize;
+  end;
+
+  if EraseAllocatedBlockContentCounter > 0 then
+    Result := FastMM_GetMem_EraseAllocatedBlock(LNewAllocSize)
+  else
+    Result := FastMM_GetMem(LNewAllocSize);
+
+  if Result <> nil then
+  begin
+    {The requested size is stored for large blocks.}
+    if LNewAllocSize > (CMaximumMediumBlockSize - CMediumBlockHeaderSize) then
+      PLargeBlockHeader(Result)[-1].UserAllocatedSize := ANewSize;
+
+    System.Move(APointer^, Result^, LMoveSize);
+
+    if EraseFreedBlockContentCounter > 0 then
+      FastMM_FreeMem_EraseBeforeFree(APointer)
+    else
+      FastMM_FreeMem(APointer);
+  end;
 end;
 
 function FastMM_AllocMem(ASize: NativeInt): Pointer;
@@ -8082,6 +8987,10 @@ function FastMM_DebugGetMem_GetDebugBlock(ASize: NativeInt; AFillBlockWithDebugP
 var
   LStackTraceDepth: Byte;
 begin
+  {Ensure that this call fails for negative size requests, like the non-debug mode path does.}
+  if ASize < 0 then
+    Exit(nil);
+
   LStackTraceDepth := DebugMode_StackTrace_EntryCount;
 
   {Add the size of the debug header, footer checksum and two stack traces to the allocation size.}
@@ -8111,7 +9020,9 @@ begin
   if AFillBlockWithDebugPattern then
     FillAllocatedDebugBlockWithDebugPattern(Result);
 
-  {Set the flag in the actual block header to indicate that the block contains debug information.}
+  {Set the flag in the actual block header to indicate that the block contains debug information.  Without the barrier
+  an ARM CPU may make the flag visible to other threads before the debug header and footer.}
+  WeakMemoryOrderingBarrier;
   SetBlockHasDebugInfo(Result, True);
 
   {If the current allocation number matches FastMM_DebugBreakAllocationNumber then trigger a break point in the
@@ -8169,11 +9080,14 @@ begin
   end
   else
   begin
-    {Catch an attempt to reallocate a freed block.}
-    if LBlockHeader and CBlockIsFreeFlag <> 0 then
+    {Catch an attempt to reallocate a freed block or an invalid pointer before a new block is allocated, using the same
+    checks as FastMM_ReallocMem.}
+    if (LBlockHeader and (CBlockIsFreeFlag or CIsSmallBlockFlag) <> CIsSmallBlockFlag)
+      and (LBlockHeader and (not CHasDebugInfoFlag) <> CIsMediumBlockFlag)
+      and (LBlockHeader and (not CHasDebugInfoFlag) <> CIsLargeBlockFlag) then
     begin
-      HandleInvalidFreeMemOrReallocMem(APointer, True);
-      Exit(nil);
+      Result := HandleInvalidReallocMem(APointer);
+      Exit;
     end;
 
     {The old block is not a debug block, so we need to allocate a new debug block and copy the data across.}
@@ -8226,23 +9140,25 @@ begin
   Result := APBufferPosition;
 end;
 
+{Converts the stack trace to text with the legacy routine of a support DLL that does not have LogStackTraceW.}
 function FastMM_DebugLibrary_LegacyLogStackTrace_Wrapper(APReturnAddresses: PNativeUInt; AMaxDepth: Cardinal;
   APBufferPosition, APBufferEnd: PWideChar): PWideChar;
 var
   LAnsiBuffer: array[0..CFastMM_StackTrace_MaximumEntryCount * 256] of AnsiChar;
-  LPEnd, LPCurPos: PAnsiChar;
+  LPEnd: PAnsiChar;
+  LCount: Integer;
 begin
   Result := APBufferPosition;
 
   LPEnd := DebugLibrary_LogStackTrace_Legacy(APReturnAddresses, AMaxDepth, @LAnsiBuffer);
-  LPCurPos := @LAnsiBuffer;
-  while (LPCurPos < LPEnd)
-    and (Result < APBufferEnd) do
-  begin
-    Result^ := WideChar(LPCurPos^); //Assume it is Latin-1 text
-    Inc(Result);
-    Inc(LPCurPos);
-  end;
+
+  {The legacy routine produces text in the system code page.  A character never takes up more UTF-16 code units than
+  bytes, so the output fits if the input is cut off at the space left in the buffer.}
+  LCount := Integer(NativeInt(LPEnd) - NativeInt(@LAnsiBuffer));
+  if LCount > CharCount(APBufferEnd, Result) then
+    LCount := CharCount(APBufferEnd, Result);
+  if LCount > 0 then
+    Inc(Result, Winapi.Windows.MultiByteToWideChar(CP_ACP, 0, @LAnsiBuffer, LCount, Result, LCount));
 end;
 
 {--------------------------------------------------------}
@@ -8348,7 +9264,7 @@ begin
   Result := True;
 
   {-------Small blocks-------}
-  for LArenaIndex := 0 to CFastMM_SmallBlockArenaCount - 1 do
+  for LArenaIndex := 0 to SmallBlockArenasSetUp - 1 do
   begin
     LPSmallBlockManager := @SmallBlockManagers[LArenaIndex][0];
 
@@ -8364,7 +9280,7 @@ begin
           if LPPendingFreeBlock <> nil then
             FastMM_FreeMem_FreeSmallBlockChain(LPPendingFreeBlock, True)
           else
-            LPSmallBlockManager.SmallBlockManagerLocked := 0;
+            ReleaseLock(LPSmallBlockManager.SmallBlockManagerLocked);
         end
         else
         begin
@@ -8391,7 +9307,7 @@ begin
         if LPPendingFreeBlock <> nil then
           FastMM_FreeMem_FreeMediumBlockChain(LPMediumBlockManager, LPPendingFreeBlock, True)
         else
-          LPMediumBlockManager.MediumBlockManagerLocked := 0;
+          ReleaseLock(LPMediumBlockManager.MediumBlockManagerLocked);
       end
       else
       begin
@@ -8428,12 +9344,16 @@ begin
 end;
 
 {Adjusts the block information for blocks that contain a debug mode sub-block.  Returns True if the allocation group for
-the block is within the given range, False otherwise.}
+the block is within the given range, False otherwise.  If AMayCheckForDebugInfo = True then the block header will be
+trusted and the block will checked for debug info, otherwise the block will be assumed to not contain debug info.}
 function FastMM_WalkBlocks_CheckAndAdjustForDebugSubBlock(var ABlockInfo: TFastMM_WalkAllocatedBlocks_BlockInfo;
-  AMinimumAllocationGroup, AMaximumAllocationGroup: Cardinal): Boolean; inline;
+  AMinimumAllocationGroup, AMaximumAllocationGroup: Cardinal; AMayCheckForDebugInfo: Boolean): Boolean; inline;
 begin
-  if BlockHasDebugInfo(ABlockInfo.BlockAddress) then
+  if AMayCheckForDebugInfo and BlockHasDebugInfo(ABlockInfo.BlockAddress) then
   begin
+    {Without the barrier an ARM CPU may read the debug header before the flag.}
+    WeakMemoryOrderingBarrier;
+
     ABlockInfo.DebugInformation := ABlockInfo.BlockAddress;
     ABlockInfo.UsableSize := ABlockInfo.DebugInformation.UserSize;
     Inc(PByte(ABlockInfo.BlockAddress), CDebugBlockHeaderSize);
@@ -8450,29 +9370,55 @@ begin
   end;
 end;
 
-{Checks for timeout while waiting on a locked resource.  Returns False if the timeout has expired.}
-function FastMM_WalkBlocks_CheckTimeout(var ALockWaitTimeMilliseconds, APreviousTimestampMilliseconds: Cardinal;
-  ALockTimeoutMilliseconds: Cardinal): Boolean;
+{Checks for timeout while waiting on a locked resource during a block walk.  The lock timeout of a walk is the total
+time that it may wait, over all its waits:  ARemainingLockWaitMilliseconds is the wait time it has left, from which the
+time since the previous check is deducted.  AWaitStarted must be False for the first check of every wait, so that the
+time between waits is not deducted.  Returns False if no wait time is left.}
+function FastMM_WalkBlocks_CheckTimeout(var ARemainingLockWaitMilliseconds, APreviousTimestampMilliseconds: Cardinal;
+  var AWaitStarted: Boolean): Boolean;
 var
-  LCurrentTimestampMilliseconds: Cardinal;
+  LCurrentTimestampMilliseconds, LElapsedMilliseconds: Cardinal;
 begin
   LCurrentTimestampMilliseconds := OS_GetMillisecondsSinceStartup;
 
-  {On the first pass just record the current timestamp.}
-  if ALockWaitTimeMilliseconds = 0 then
+  {On the first check of a wait just record the current timestamp.}
+  if AWaitStarted then
   begin
-    ALockWaitTimeMilliseconds := 1;
+    LElapsedMilliseconds := LCurrentTimestampMilliseconds - APreviousTimestampMilliseconds;
+    if LElapsedMilliseconds < ARemainingLockWaitMilliseconds then
+      Dec(ARemainingLockWaitMilliseconds, LElapsedMilliseconds)
+    else
+      ARemainingLockWaitMilliseconds := 0;
   end
   else
-  begin
-    {Update the total number of milliseconds that have elapsed.}
-    Inc(ALockWaitTimeMilliseconds, LCurrentTimestampMilliseconds - APreviousTimestampMilliseconds);
-  end;
+    AWaitStarted := True;
 
   APreviousTimestampMilliseconds := LCurrentTimestampMilliseconds;
 
-  {If the lock timeout has expired, return False.}
-  Result := ALockWaitTimeMilliseconds <= ALockTimeoutMilliseconds;
+  Result := ARemainingLockWaitMilliseconds > 0;
+end;
+
+{Acquires a lock for a block walk, waiting for as long as the remaining lock wait time of the walk allows (see
+FastMM_WalkBlocks_CheckTimeout):  Once it has been used up, the lock is only tried once.  Returns False if the lock
+could not be acquired.}
+function FastMM_WalkBlocks_AcquireLock(var ALock: Integer; var ARemainingLockWaitMilliseconds,
+  APreviousTimestampMilliseconds: Cardinal): Boolean;
+var
+  LWaitStarted: Boolean;
+begin
+  LWaitStarted := False;
+  while AtomicCmpExchange(ALock, 1, 0) <> 0 do
+  begin
+    if not FastMM_WalkBlocks_CheckTimeout(ARemainingLockWaitMilliseconds, APreviousTimestampMilliseconds,
+      LWaitStarted) then
+    begin
+      Exit(False);
+    end;
+
+    OS_AllowOtherThreadToRun;
+  end;
+
+  Result := True;
 end;
 
 {Walks the block types indicated by the AWalkBlockTypes set, calling ACallBack for each allocated block.}
@@ -8481,7 +9427,8 @@ function FastMM_WalkBlocks(ACallBack: TFastMM_WalkBlocksCallback; AWalkBlockType
   ALockTimeoutMilliseconds, AMinimumAllocationGroup, AMaximumAllocationGroup: Cardinal): Boolean;
 var
   LArenaIndex: Integer;
-  LLockWaitTimeMilliseconds, LTimestampMilliseconds: Cardinal;
+  LRemainingLockWaitMilliseconds, LTimestampMilliseconds: Cardinal;
+  LWaitStarted: Boolean;
   LBlockInfo: TFastMM_WalkAllocatedBlocks_BlockInfo;
   LPLargeBlockManager: PLargeBlockManager;
   LPLargeBlockHeader: PLargeBlockHeader;
@@ -8490,12 +9437,20 @@ var
   LPMediumBlock: Pointer;
   LBlockOffsetFromMediumSpanStart, LMediumBlockSize, LSmallBlockOffset, LLastBlockOffset: Integer;
   LPSmallBlockManager: PSmallBlockManager;
+  LPDebugHeader: PFastMM_DebugBlockHeader;
+  LMayCheckForDebugInfo: Boolean;
 begin
   {Assume success, i.e. that all arenas will be walked.  This will be reset to False if a lock timeout occurs.}
   Result := True;
 
+  {The lock timeout is the total time that the walk may wait for locks:  A thread that holds a lock may never release it
+  (a suspended thread, or in a library a thread that ExitProcess ended while it held the lock), and a small block
+  manager is locked once for every one of its spans, so waiting the full timeout for every lock could take minutes.
+  Once the timeout has been used up, every lock is only tried once.}
+  LRemainingLockWaitMilliseconds := ALockTimeoutMilliseconds;
   LTimestampMilliseconds := 0;
 
+  LBlockInfo := Default(TFastMM_WalkAllocatedBlocks_BlockInfo);
   LBlockInfo.UserData := AUserData;
 
   if AWalkBlockTypes = [] then
@@ -8510,13 +9465,6 @@ begin
   if btLargeBlock in AWalkBlockTypes then
   begin
     LBlockInfo.BlockType := btLargeBlock;
-    LBlockInfo.BlockIsFree := False;
-
-    {Clear the fields that are not applicable to large blocks.}
-    LBlockInfo.IsSequentialFeedMediumBlockSpan := False;
-    LBlockInfo.MediumBlockSequentialFeedSpanUnusedBytes := 0;
-    LBlockInfo.SmallBlockSpanBlockSize := 0;
-    LBlockInfo.IsSequentialFeedSmallBlockSpan := False;
 
     for LArenaIndex := 0 to CFastMM_LargeBlockArenaCount - 1 do
     begin
@@ -8524,14 +9472,8 @@ begin
 
       LBlockInfo.ArenaIndex := Byte(LArenaIndex);
 
-      LLockWaitTimeMilliseconds := 0;
-      while (AtomicCmpExchange(LPLargeBlockManager.LargeBlockManagerLocked, 1, 0) <> 0)
-        and FastMM_WalkBlocks_CheckTimeout(LLockWaitTimeMilliseconds, LTimestampMilliseconds, ALockTimeoutMilliseconds) do
-      begin
-        OS_AllowOtherThreadToRun;
-      end;
-
-      if LLockWaitTimeMilliseconds > ALockTimeoutMilliseconds then
+      if not FastMM_WalkBlocks_AcquireLock(LPLargeBlockManager.LargeBlockManagerLocked, LRemainingLockWaitMilliseconds,
+        LTimestampMilliseconds) then
       begin
         Result := False;
         Continue;
@@ -8547,13 +9489,16 @@ begin
           LBlockInfo.BlockSize := LPLargeBlockHeader.ActualBlockSize;
           LBlockInfo.UsableSize := LPLargeBlockHeader.UserAllocatedSize;
 
-          if FastMM_WalkBlocks_CheckAndAdjustForDebugSubBlock(LBlockInfo, AMinimumAllocationGroup, AMaximumAllocationGroup) then
+          if FastMM_WalkBlocks_CheckAndAdjustForDebugSubBlock(LBlockInfo, AMinimumAllocationGroup,
+            AMaximumAllocationGroup, True) then
+          begin
             ACallBack(LBlockInfo);
+          end;
 
           LPLargeBlockHeader := LPLargeBlockHeader.NextLargeBlockHeader;
         end;
       finally
-        LPLargeBlockManager.LargeBlockManagerLocked := 0;
+        ReleaseLock(LPLargeBlockManager.LargeBlockManagerLocked);
       end;
     end;
 
@@ -8569,14 +9514,8 @@ begin
 
       LBlockInfo.ArenaIndex := Byte(LArenaIndex);
 
-      LLockWaitTimeMilliseconds := 0;
-      while (AtomicCmpExchange(LPMediumBlockManager.MediumBlockManagerLocked, 1, 0) <> 0)
-        and FastMM_WalkBlocks_CheckTimeout(LLockWaitTimeMilliseconds, LTimestampMilliseconds, ALockTimeoutMilliseconds) do
-      begin
-        OS_AllowOtherThreadToRun;
-      end;
-
-      if LLockWaitTimeMilliseconds > ALockTimeoutMilliseconds then
+      if not FastMM_WalkBlocks_AcquireLock(LPMediumBlockManager.MediumBlockManagerLocked,
+        LRemainingLockWaitMilliseconds, LTimestampMilliseconds) then
       begin
         Result := False;
         Continue;
@@ -8591,32 +9530,8 @@ begin
 
           if LPMediumBlockManager.SequentialFeedMediumBlockSpan = LPMediumBlockSpan then
           begin
+            {If the sequential feed span is set then the sequential feed offset can also be assumed to be valid.}
             LBlockOffsetFromMediumSpanStart := LPMediumBlockManager.LastMediumBlockSequentialFeedOffset.IntegerValue;
-            if LBlockOffsetFromMediumSpanStart <= CMediumBlockSpanHeaderSize then
-              LBlockOffsetFromMediumSpanStart := CMediumBlockSpanHeaderSize;
-
-            {It is possible that a new medium block is in the process of being split off from the sequential feed span by
-            another thread, in which case the block size may not yet be set properly.  In this case we need to wait for
-            the other thread to complete allocation of the block.}
-            LPMediumBlock := PByte(LPMediumBlockSpan) + LBlockOffsetFromMediumSpanStart;
-            LLockWaitTimeMilliseconds := 0;
-            while (GetMediumBlockSize(LPMediumBlock) = 0)
-              and FastMM_WalkBlocks_CheckTimeout(LLockWaitTimeMilliseconds, LTimestampMilliseconds, ALockTimeoutMilliseconds) do
-            begin
-              OS_AllowOtherThreadToRun;
-            end;
-
-            {Has the other thread completed the allocation, or is this perhaps a memory pool corruption?}
-            if GetMediumBlockSize(LPMediumBlock) = 0 then
-            begin
-              {If there was a reasonable wait time then raise an error, otherwise skip the entire span since it is not
-              possible to walk the blocks in the span without knowing the size of the first block.}
-              if ALockTimeoutMilliseconds >= 1000 then
-                System.Error(reInvalidPtr)
-              else
-                LBlockOffsetFromMediumSpanStart := LPMediumBlockSpan.SpanSize;
-            end;
-
           end
           else
             LBlockOffsetFromMediumSpanStart := CMediumBlockSpanHeaderSize;
@@ -8640,6 +9555,7 @@ begin
               LBlockInfo.MediumBlockSequentialFeedSpanUnusedBytes := 0;
             end;
             LBlockInfo.SmallBlockSpanBlockSize := 0;
+            LBlockInfo.SmallBlockTypeIndex := 0;
             LBlockInfo.IsSequentialFeedSmallBlockSpan := False;
             LBlockInfo.DebugInformation := nil;
 
@@ -8652,7 +9568,32 @@ begin
             while LBlockOffsetFromMediumSpanStart < LPMediumBlockSpan.SpanSize do
             begin
               LPMediumBlock := PByte(LPMediumBlockSpan) + LBlockOffsetFromMediumSpanStart;
-              LMediumBlockSize := GetMediumBlockSize(LPMediumBlock);
+
+              {It is possible that a new medium block is in the process of being split off from the sequential feed span
+              by another thread, in which case the block size may not yet be set properly.  In this case we need to wait
+              for the other thread to complete allocation of the block.}
+              LWaitStarted := False;
+              while True do
+              begin
+                LMediumBlockSize := GetMediumBlockSize(LPMediumBlock);
+                if LMediumBlockSize <> 0 then
+                  Break;
+
+                if not FastMM_WalkBlocks_CheckTimeout(LRemainingLockWaitMilliseconds, LTimestampMilliseconds,
+                  LWaitStarted) then
+                begin
+                  Break;
+                end;
+
+                OS_AllowOtherThreadToRun;
+              end;
+
+              {Skip the rest of the span if the timeout has expired.}
+              if LMediumBlockSize = 0 then
+              begin
+                Result := False;
+                Break;
+              end;
 
               LBlockInfo.BlockIsFree := BlockIsFree(LPMediumBlock);
               if (not AWalkUsedBlocksOnly) or (not LBlockInfo.BlockIsFree) then
@@ -8661,25 +9602,23 @@ begin
                 if (AWalkBlockTypes * [btSmallBlockSpan, btSmallBlock] <> [])
                   and PMediumBlockHeader(LPMediumBlock)[-1].IsSmallBlockSpan then
                 begin
+                  {A new small block span has its manager set before the flag.  Without the barrier an ARM CPU may read
+                  the manager before the flag.}
+                  WeakMemoryOrderingBarrier;
                   LPSmallBlockManager := PSmallBlockSpanHeader(LPMediumBlock).SmallBlockManager;
 
-                  LLockWaitTimeMilliseconds := 0;
-                  while (AtomicCmpExchange(LPSmallBlockManager.SmallBlockManagerLocked, 1, 0) <> 0)
-                    and FastMM_WalkBlocks_CheckTimeout(LLockWaitTimeMilliseconds, LTimestampMilliseconds, ALockTimeoutMilliseconds) do
+                  if not FastMM_WalkBlocks_AcquireLock(LPSmallBlockManager.SmallBlockManagerLocked,
+                    LRemainingLockWaitMilliseconds, LTimestampMilliseconds) then
                   begin
-                    OS_AllowOtherThreadToRun;
-                  end;
-
-                  if LLockWaitTimeMilliseconds > ALockTimeoutMilliseconds then
-                  begin
+                    {Skip the span if the small block manager could not be locked in time:  Its blocks cannot be walked
+                    without the lock, and reporting the span as a medium block instead would report a used block that
+                    does not exist.}
                     Result := False;
-                    LPSmallBlockManager := nil;
-                    LSmallBlockOffset := 0;
+                    Inc(LBlockOffsetFromMediumSpanStart, LMediumBlockSize);
+                    Continue;
                   end
                   else
                   begin
-
-                    {Memory fence required for ARM}
 
                     {The last block may have been released before the manager was locked, so we need to check whether it
                     is still a small block span.}
@@ -8687,9 +9626,8 @@ begin
                     begin
                       if LPSmallBlockManager.SequentialFeedSmallBlockSpan = LPMediumBlock then
                       begin
+                        {If the sequential feed span is set then the offset can be assumed to be valid.}
                         LSmallBlockOffset := LPSmallBlockManager.LastSmallBlockSequentialFeedOffset.IntegerValue;
-                        if LSmallBlockOffset < CSmallBlockSpanHeaderSize then
-                          LSmallBlockOffset := CSmallBlockSpanHeaderSize;
                       end
                       else
                         LSmallBlockOffset := CSmallBlockSpanHeaderSize;
@@ -8697,7 +9635,7 @@ begin
                     else
                     begin
                       LSmallBlockOffset := 0;
-                      LPSmallBlockManager.SmallBlockManagerLocked := 0;
+                      ReleaseLock(LPSmallBlockManager.SmallBlockManagerLocked);
                       LPSmallBlockManager := nil;
                     end;
                   end;
@@ -8716,6 +9654,7 @@ begin
                     LBlockInfo.BlockAddress := LPMediumBlock;
                     LBlockInfo.BlockSize := LMediumBlockSize;
                     LBlockInfo.ArenaIndex := Byte(LArenaIndex);
+                    LBlockInfo.IsSequentialFeedMediumBlockSpan := False;
                     LBlockInfo.MediumBlockSequentialFeedSpanUnusedBytes := 0;
 
                     if LPSmallBlockManager <> nil then
@@ -8725,12 +9664,14 @@ begin
                         LBlockInfo.BlockType := btSmallBlockSpan;
                         LBlockInfo.UsableSize := LPSmallBlockManager.BlockSize * PSmallBlockSpanHeader(LPMediumBlock).TotalBlocksInSpan;
                         LBlockInfo.SmallBlockSpanBlockSize := LPSmallBlockManager.BlockSize;
+                        LBlockInfo.SmallBlockTypeIndex := GetSmallBlockTypeIndex(LPSmallBlockManager);
                         LBlockInfo.IsSequentialFeedSmallBlockSpan := LSmallBlockOffset > CSmallBlockSpanHeaderSize;
                         if LBlockInfo.IsSequentialFeedSmallBlockSpan then
                           LBlockInfo.SmallBlockSequentialFeedSpanUnusedBytes := LSmallBlockOffset - CSmallBlockSpanHeaderSize
                         else
                           LBlockInfo.SmallBlockSequentialFeedSpanUnusedBytes := 0;
                         LBlockInfo.DebugInformation := nil;
+
                         ACallBack(LBlockInfo);
                       end;
                     end
@@ -8741,10 +9682,15 @@ begin
                         LBlockInfo.BlockType := btMediumBlock;
                         LBlockInfo.UsableSize := LMediumBlockSize - CMediumBlockHeaderSize;
                         LBlockInfo.SmallBlockSpanBlockSize := 0;
+                        LBlockInfo.SmallBlockTypeIndex := 0;
                         LBlockInfo.IsSequentialFeedSmallBlockSpan := False;
                         LBlockInfo.SmallBlockSequentialFeedSpanUnusedBytes := 0;
-                        if FastMM_WalkBlocks_CheckAndAdjustForDebugSubBlock(LBlockInfo, AMinimumAllocationGroup, AMaximumAllocationGroup) then
+
+                        if FastMM_WalkBlocks_CheckAndAdjustForDebugSubBlock(LBlockInfo, AMinimumAllocationGroup,
+                          AMaximumAllocationGroup, True) then
+                        begin
                           ACallBack(LBlockInfo);
+                        end;
                       end;
                     end;
 
@@ -8766,6 +9712,7 @@ begin
                         LBlockInfo.BlockSize := LPSmallBlockManager.BlockSize;
                         LBlockInfo.UsableSize := LPSmallBlockManager.BlockSize - CSmallBlockHeaderSize;
                         LBlockInfo.ArenaIndex := Byte((NativeInt(LPSmallBlockManager) - NativeInt(@SmallBlockManagers)) div SizeOf(TSmallBlockArena));
+                        LBlockInfo.SmallBlockTypeIndex := GetSmallBlockTypeIndex(LPSmallBlockManager);
                         LBlockInfo.BlockType := btSmallBlock;
                         LBlockInfo.IsSequentialFeedMediumBlockSpan := False;
                         LBlockInfo.MediumBlockSequentialFeedSpanUnusedBytes := 0;
@@ -8773,8 +9720,21 @@ begin
                         LBlockInfo.SmallBlockSpanBlockSize := 0;
                         LBlockInfo.SmallBlockSequentialFeedSpanUnusedBytes := 0;
 
-                        if FastMM_WalkBlocks_CheckAndAdjustForDebugSubBlock(LBlockInfo, AMinimumAllocationGroup, AMaximumAllocationGroup) then
+                        {The header for a small block that is split off from the sequential feed span is set after
+                        allocation and without the protection of a lock, so there is a small but real chance that the
+                        header for a small block may not yet have been set by the thread that allocated it.  Small block
+                        spans may be recycled medium blocks, so the content is unpredictable.  Consequently we need to
+                        check the validity of the header.}
+                        LPDebugHeader := PFastMM_DebugBlockHeader(LBlockInfo.BlockAddress);
+                        LMayCheckForDebugInfo := IsSmallBlockWithDebugInfo(LPDebugHeader)
+                          and (GetSpanForSmallBlock(LPDebugHeader) = LPMediumBlock)
+                          and (LBlockInfo.UsableSize > (CDebugBlockHeaderSize + CalculateDebugBlockFooterSize(0)));
+
+                        if FastMM_WalkBlocks_CheckAndAdjustForDebugSubBlock(LBlockInfo, AMinimumAllocationGroup,
+                          AMaximumAllocationGroup, LMayCheckForDebugInfo) then
+                        begin
                           ACallBack(LBlockInfo);
+                        end;
                       end;
 
                       Inc(LSmallBlockOffset, LPSmallBlockManager.BlockSize);
@@ -8783,7 +9743,7 @@ begin
 
                 finally
                   if LPSmallBlockManager <> nil then
-                    LPSmallBlockManager.SmallBlockManagerLocked := 0;
+                    ReleaseLock(LPSmallBlockManager.SmallBlockManagerLocked);
                 end;
 
               end;
@@ -8796,7 +9756,7 @@ begin
         end;
 
       finally
-        LPMediumBlockManager.MediumBlockManagerLocked := 0;
+        ReleaseLock(LPMediumBlockManager.MediumBlockManagerLocked);
       end;
     end;
 
@@ -8805,37 +9765,64 @@ begin
 end;
 
 procedure FastMM_ScanDebugBlocksForCorruption_CallBack(const ABlockInfo: TFastMM_WalkAllocatedBlocks_BlockInfo);
+const
+  CMaxCorruptionCheckAttempts = 100; //Excessively high, but insignificant relative to the cost of a false positive
+var
+  LRemainingAttempts: Integer;
 begin
   {If it is not a debug mode block then there's nothing to check.}
   if ABlockInfo.DebugInformation = nil then
     Exit;
 
-  {Check the block header and footer for corruption.}
-  if (ABlockInfo.DebugInformation.CalculateHeaderCheckSum <> ABlockInfo.DebugInformation.HeaderCheckSum)
-    or (ABlockInfo.DebugInformation.CalculateFooterCheckSum <> ABlockInfo.DebugInformation.DebugFooterPtr^) then
+  {When a debug block is freed or reallocated the debug information header and footer is updated without locking the
+  arena that owns the block.  While it is busy updating the debug information it temporarily clears the flag to indicate
+  that the block contains debug information, but a race condition remains:  The user size (and consequently the header
+  and footer checksums) may be changed several times due to successive FastMM_ReallocMem calls while inside this
+  callback.  In order to have a high degree of certainty that the block is actually corrupted we need run the check
+  multiple times:  If at any time the block is flagged as not having debug information or the checksums are valid then
+  we assume there is no corruption.
+
+  An additional problematic scenario is when a small block is split off from the sequential feed span:  Its header can
+  only be populated after the block has already been split off - without the protection of a lock.  It is therefore
+  possible that the (not yet valid) header for a small block may indicate that it contains debug information when it
+  actually does not.  We do basic validity checks on the block header in FastMM_WalkBlocks, but since the header is only
+  16 bits it is not inconceivable that an invalid header may appear valid.}
+
+  LRemainingAttempts := CMaxCorruptionCheckAttempts;
+  while True do
   begin
-    {The header and/or footer checksums are not currently correct, but that may just be due to a race condition:  When a
-    debug block is freed the debug header and footer are updated while the block manager is not yet locked, so we need
-    to check again whether the block is still flagged as having debug information, and if so, check its contents a
-    second time.}
-    if BlockHasDebugInfo(ABlockInfo.DebugInformation) then
+    {Check whether the header and footers checksums are currently valid.  If they are then break out of the loop.}
+    if (ABlockInfo.DebugInformation.CalculateHeaderCheckSum = ABlockInfo.DebugInformation.HeaderCheckSum)
+      and (ABlockInfo.DebugInformation.CalculateFooterCheckSum = ABlockInfo.DebugInformation.DebugFooterPtr^) then
     begin
-      {The block is still flagged as containing debug information, so one of two scenarios are possible:
-      1) The block header or footer has been corrupted
-      2) The block is being freed, and FastMM_FreeMem_FreeDebugBlock has completed updating the headers and footers}
+      Break;
+    end;
+
+    {Is the block still flagged as containing debug info?  If not then another thread is either manipulating its debug
+    information or it is a small block for which the header wasn't set yet.  We therefore assume that the block is
+    intact.  Without the barrier an ARM CPU may read the flag before the checksums, and so miss that another thread
+    has started to update the block.}
+    WeakMemoryOrderingBarrier;
+    if not BlockHasDebugInfo(ABlockInfo.DebugInformation) then
+      Exit;
+
+    {If the retry attempts have been exhausted then we accept that the block has been corrupted.}
+    Dec(LRemainingAttempts);
+    if LRemainingAttempts = 0 then
+    begin
+      {Check one last time and log the block corruption, if present.}
       if not CheckDebugBlockHeaderAndFooterCheckSumsValid(ABlockInfo.DebugInformation) then
         System.Error(reInvalidPtr);
-    end
-    else
-    begin
-      {The "debug info" flag in the block header is not currently set.  This means that the debug header and footer are
-      currently being updated inside FastMM_FreeMem_FreeDebugBlock before the block is actually freed.}
-      Exit;
+      Break;
     end;
+
   end;
 
-  {If it is a free block, check whether it has been modified after being freed.}
-  if ABlockInfo.BlockIsFree and (not CheckFreedDebugBlockFillPatternIntact(ABlockInfo.DebugInformation)) then
+  {If it is a free block, check whether it has been modified after being freed.  A free block cannot be allocated while
+  the arena is locked, except for a small block split off from the sequential feed span:  Its header is only set
+  afterwards, so a recycled span may still show the header of a freed debug block.  A block that is no longer flagged
+  as free by the time the modification is detected has therefore been allocated rather than modified.}
+  if ABlockInfo.BlockIsFree and (not CheckFreedDebugBlockFillPatternIntact(ABlockInfo.DebugInformation, True)) then
     System.Error(reInvalidPtr);
 end;
 
@@ -8900,11 +9887,11 @@ begin
 end;
 
 {Returns a THeapStatus structure with information about the current memory usage.}
-function FastMM_GetHeapStatus(ALockTimeoutMilliseconds: Cardinal): THeapStatus;
+function FastMM_GetHeapStatus(ALockTimeoutMilliseconds: Cardinal; var AAllBlocksWalked: Boolean): THeapStatus;
 begin
   Result := Default(THeapStatus);
 
-  FastMM_WalkBlocks(FastMM_GetHeapStatus_CallBack,
+  AAllBlocksWalked := FastMM_WalkBlocks(FastMM_GetHeapStatus_CallBack,
     [btLargeBlock, btMediumBlockSpan, btMediumBlock, btSmallBlockSpan, btSmallBlock], False, @Result,
     ALockTimeoutMilliseconds);
 
@@ -8913,11 +9900,18 @@ begin
   Result.Overhead := Result.TotalAddrSpace - Result.TotalAllocated - Result.TotalFree;
 end;
 
-function FastMM_GetUsageSummary(ALockTimeoutMilliseconds: Cardinal): TFastMM_UsageSummary;
+function FastMM_GetHeapStatus(ALockTimeoutMilliseconds: Cardinal): THeapStatus;
+var
+  LAllBlocksWalked: Boolean;
+begin
+  Result := FastMM_GetHeapStatus(ALockTimeoutMilliseconds, LAllBlocksWalked);
+end;
+
+function FastMM_GetUsageSummary(ALockTimeoutMilliseconds: Cardinal; var AAllBlocksWalked: Boolean): TFastMM_UsageSummary;
 var
   LHeapStatus: THeapStatus;
 begin
-  LHeapStatus := FastMM_GetHeapStatus(ALockTimeoutMilliseconds);
+  LHeapStatus := FastMM_GetHeapStatus(ALockTimeoutMilliseconds, AAllBlocksWalked);
 
   Result.AllocatedBytes := LHeapStatus.TotalAllocated;
   Result.OverheadBytes := LHeapStatus.TotalAddrSpace - LHeapStatus.TotalAllocated;
@@ -8928,10 +9922,16 @@ begin
     Result.EfficiencyPercentage := 100;
 end;
 
+function FastMM_GetUsageSummary(ALockTimeoutMilliseconds: Cardinal): TFastMM_UsageSummary;
+var
+  LAllBlocksWalked: Boolean;
+begin
+  Result := FastMM_GetUsageSummary(ALockTimeoutMilliseconds, LAllBlocksWalked);
+end;
+
 procedure FastMM_GetMemoryManagerState_CallBack(const ABlockInfo: TFastMM_WalkAllocatedBlocks_BlockInfo);
 var
   LPMemoryManagerState: ^TFastMM_MemoryManagerState;
-  LSmallBlockTypeIndex: Cardinal;
 begin
   LPMemoryManagerState := ABlockInfo.UserData;
 
@@ -8965,23 +9965,23 @@ begin
     btSmallBlockSpan:
     begin
       {Reassign the the memory used by the small block span to the small block type.}
-      LSmallBlockTypeIndex := SmallBlockTypeLookup[(NativeUInt(ABlockInfo.SmallBlockSpanBlockSize) - 1) shr CSmallBlockGranularityBits];
-      Inc(LPMemoryManagerState.SmallBlockTypeStates[LSmallBlockTypeIndex].ReservedAddressSpace, ABlockInfo.BlockSize);
+      Inc(LPMemoryManagerState.SmallBlockTypeStates[ABlockInfo.SmallBlockTypeIndex].ReservedAddressSpace,
+        ABlockInfo.BlockSize);
       Dec(LPMemoryManagerState.ReservedMediumBlockAddressSpace, ABlockInfo.BlockSize);
     end;
 
     btSmallBlock:
     begin
-      LSmallBlockTypeIndex := SmallBlockTypeLookup[(NativeUInt(ABlockInfo.BlockSize) - 1) shr CSmallBlockGranularityBits];
-      Inc(LPMemoryManagerState.SmallBlockTypeStates[LSmallBlockTypeIndex].AllocatedBlockCount);
+      if not ABlockInfo.BlockIsFree then
+        Inc(LPMemoryManagerState.SmallBlockTypeStates[ABlockInfo.SmallBlockTypeIndex].AllocatedBlockCount);
     end;
 
   end;
 end;
 
 {Returns a detailed breakdown of the memory usage by block sze.}
-procedure FastMM_GetMemoryManagerState(var AMemoryManagerState: TFastMM_MemoryManagerState;
-  ALockTimeoutMilliseconds: Cardinal = 50);
+function FastMM_GetMemoryManagerState(var AMemoryManagerState: TFastMM_MemoryManagerState;
+  ALockTimeoutMilliseconds: Cardinal = 50): Boolean;
 var
   i, j: Integer;
   LCurrentSmallBlockType: TSmallBlockTypeState;
@@ -8995,7 +9995,7 @@ begin
     AMemoryManagerState.SmallBlockTypeStates[i].UseableBlockSize := SmallBlockManagers[0][i].BlockSize - CSmallBlockHeaderSize;
   end;
 
-  FastMM_WalkBlocks(FastMM_GetMemoryManagerState_CallBack,
+  Result := FastMM_WalkBlocks(FastMM_GetMemoryManagerState_CallBack,
     [btLargeBlock, btMediumBlockSpan, btMediumBlock, btSmallBlockSpan, btSmallBlock], False, @AMemoryManagerState,
     ALockTimeoutMilliseconds);
 
@@ -9025,9 +10025,9 @@ begin
 
   if not ABlockInfo.BlockIsFree then
   begin
-    LStartChunkIndex := NativeUInt(ABlockInfo.UserData) shr 16;
+    LStartChunkIndex := NativeUInt(ABlockInfo.BlockAddress) shr 16;
 
-    LEndChunkIndex := LStartChunkIndex + NativeUInt(ABlockInfo.BlockSize shr 16);
+    LEndChunkIndex := LStartChunkIndex + NativeUInt(ABlockInfo.BlockSize - 1) shr 16;
     if LEndChunkIndex > High(TMemoryMap) then
       LEndChunkIndex := High(TMemoryMap);
 
@@ -9038,7 +10038,7 @@ end;
 
 {Gets the state of every 64K block in lower 4GB of the address space.  (This covers the entire address space under
 32-bit.)}
-procedure FastMM_GetMemoryMap(var AMemoryMap: TMemoryMap; ALockTimeoutMilliseconds: Cardinal);
+function FastMM_GetMemoryMap(var AMemoryMap: TMemoryMap; ALockTimeoutMilliseconds: Cardinal): Boolean;
 var
   LChunkIndex, LNextChunkIndex: NativeUInt;
   LMemoryRegionInfo: TMemoryRegionInfo;
@@ -9047,7 +10047,7 @@ begin
   FillChar(AMemoryMap, SizeOf(AMemoryMap), Ord(csUnallocated));
 
   {Walk all large blocks and medium block spans}
-  FastMM_WalkBlocks(FastMM_GetMemoryMap_CallBack, [btLargeBlock, btMediumBlockSpan], False, @AMemoryMap,
+  Result := FastMM_WalkBlocks(FastMM_GetMemoryMap_CallBack, [btLargeBlock, btMediumBlockSpan], False, @AMemoryMap,
     ALockTimeoutMilliseconds);
 
   {Fill in the rest of the map}
@@ -9244,23 +10244,30 @@ end;
 
 {FastMM_LogStateToFile node sort compare methods.  Returns <0 if ANode1 sorts before ANode2, 0 if they sort equally,
 and >0 if ANode1 must sort after ANode2.}
-
 function FastMM_LogStateToFile_NodeSortCompare_Alphabetical(const ANode1, ANode2: TMemoryLogNode): Integer;
 const
   CMaxContentDescriptionLength = 256;
 var
   LContent1, LContent2: array[0..CMaxContentDescriptionLength - 1] of WideChar;
-  i: Integer;
+  LLen1, LLen2, LMinLen, i: Integer;
 begin
-  BlockContentTypeToTextBuffer(ANode1.BlockContentType, @LContent1, @LContent1[CMaxContentDescriptionLength - 1]);
-  BlockContentTypeToTextBuffer(ANode2.BlockContentType, @LContent2, @LContent2[CMaxContentDescriptionLength - 1]);
+  LLen1 := (NativeUInt(BlockContentTypeToTextBuffer(ANode1.BlockContentType, @LContent1, @LContent1[CMaxContentDescriptionLength - 1]))
+    - NativeUInt(@LContent1)) div SizeOf(WideChar);
+  LLen2 := (NativeUInt(BlockContentTypeToTextBuffer(ANode2.BlockContentType, @LContent2, @LContent2[CMaxContentDescriptionLength - 1]))
+    - NativeUInt(@LContent2)) div SizeOf(WideChar);
 
-  for i := 0 to CMaxContentDescriptionLength - 1 do
+  if LLen1 < LLen2 then
+    LMinLen := LLen1
+  else
+    LMinLen := LLen2;
+  for i := 0 to LMinLen - 1 do
   begin
     Result := Ord(LContent1[i]) - Ord(LContent2[i]);
     if Result <> 0 then
-      Break;
+      Exit;
   end;
+
+  Result := LLen1 - LLen2;
 end;
 
 function FastMM_LogStateToFile_NodeSortCompare_DescendingMemoryUsage(const ANode1, ANode2: TMemoryLogNode): Integer;
@@ -9311,7 +10318,7 @@ begin
     {Set up the loop counters}
     I := 0;
     J := ARightIndex - 1;
-    while true do
+    while True do
     begin
       {Find the first item from the left that does not sort before the pivot.}
       repeat
@@ -9388,9 +10395,11 @@ var
   LPNode: PMemoryLogNode;
   LFileHandle: THandle;
   LSortCompare: TMemoryLogNode_SortCompare;
+  LExistingFileAction: TTextFileAlreadyExistsAction;
+  LAllBlocksWalked: Boolean;
 begin
   {Get the current memory manager usage summary.}
-  LMemoryManagerUsageSummary := FastMM_GetUsageSummary;
+  LMemoryManagerUsageSummary := FastMM_GetUsageSummary(ALockTimeoutMilliseconds, LAllBlocksWalked);
 
   {Allocate the memory required to store the token buffer, log text, as well as the detailed allocation information.}
   LBufferSize := SizeOf(TMemoryLogInfo) + (CTokenBufferMaxWideChars + CStateLogMaxChars) * SizeOf(Char);
@@ -9399,16 +10408,23 @@ begin
   begin
     try
       {Obtain the list of classes, together with the total memory usage and block count for each.}
-      FastMM_WalkBlocks(FastMM_LogStateToFile_Callback, [btLargeBlock, btMediumBlock, btSmallBlock], True, LPLogInfo,
-        ALockTimeoutMilliseconds, AAddUsageInAllocationGroupsFrom, AAddUsageInAllocationGroupsUpTo);
+      if not FastMM_WalkBlocks(FastMM_LogStateToFile_Callback, [btLargeBlock, btMediumBlock, btSmallBlock], True,
+        LPLogInfo, ALockTimeoutMilliseconds, AAddUsageInAllocationGroupsFrom, AAddUsageInAllocationGroupsUpTo) then
+      begin
+        LAllBlocksWalked := False;
+      end;
 
       {If a diff is required then walk the memory pool a second time, subtracting the usage from the second allocation
       group range.}
       if ASubtractUsageInAllocationGroupsFrom <= ASubtractUsageInAllocationGroupsUpTo then
       begin
         LPLogInfo.SubtractUsage := True;
-        FastMM_WalkBlocks(FastMM_LogStateToFile_Callback, [btLargeBlock, btMediumBlock, btSmallBlock], True, LPLogInfo,
-          ALockTimeoutMilliseconds, ASubtractUsageInAllocationGroupsFrom, ASubtractUsageInAllocationGroupsUpTo);
+        if not FastMM_WalkBlocks(FastMM_LogStateToFile_Callback, [btLargeBlock, btMediumBlock, btSmallBlock], True,
+          LPLogInfo, ALockTimeoutMilliseconds, ASubtractUsageInAllocationGroupsFrom,
+          ASubtractUsageInAllocationGroupsUpTo) then
+        begin
+          LAllBlocksWalked := False;
+        end;
 
         {Cull nodes that have both a 0 count and a 0 total usage.}
         LNewCount := 0;
@@ -9450,8 +10466,14 @@ begin
         LMemoryManagerUsageSummary.OverheadBytes div 1024, LPTokenPos, LPStateLogBufferStart);
       AddTokenValue_NativeInt(LTokenValues, CStateLogTokenEfficiencyPercentage,
         NativeInt(Round(LMemoryManagerUsageSummary.EfficiencyPercentage)), LPTokenPos, LPStateLogBufferStart);
-      LPStateLogPos := SubstituteTokenValues(FastMM_LogStateToFileTemplate, LTokenValues, LPStateLogBufferStart,
-        LPBufferEnd);
+      {A log with skipped blocks would otherwise look complete.}
+      LPStateLogPos := LPStateLogBufferStart;
+      if not LAllBlocksWalked then
+      begin
+        LPStateLogPos := SubstituteTokenValues(FastMM_LogStateToFileTemplate_IncompleteWarning, LTokenValues,
+          LPStateLogPos, LPBufferEnd);
+      end;
+      LPStateLogPos := SubstituteTokenValues(FastMM_LogStateToFileTemplate, LTokenValues, LPStateLogPos, LPBufferEnd);
 
       {Add the usage information for each class}
       LTokenValues := Default(TEventLogTokenValues);
@@ -9482,10 +10504,12 @@ begin
         LPStateLogPos := AppendTextToBuffer(APAdditionalDetails, LPStateLogPos, LPBufferEnd);
       end;
 
-      {Delete the old file and write the new one.}
+      {Write the log file, optionally truncating it first.}
       if ATruncateFile then
-        OS_DeleteFile(APFilename);
-      if OpenOrCreateTextFile(APFilename, True, LFileHandle) then
+        LExistingFileAction := faeTruncateFile
+      else
+        LExistingFileAction := faeAddLineBreak;
+      if OpenOrCreateTextFile(APFilename, LExistingFileAction, LFileHandle) then
       begin
         Result := AppendTextFile(LFileHandle, LPStateLogBufferStart, CharCount(LPStateLogPos, LPStateLogBufferStart));
         OS_CloseFile(LFileHandle);
@@ -9558,13 +10582,13 @@ begin
     {Is this MM being shared?  If so, switching to another MM is not allowed}
     if SharingFileMappingObjectHandle = 0 then
     begin
-      {May not switch memory manager after memory has been allocated}
-      if not FastMM_HasLivePointers then
+      LPMemoryManagerEx := FastMM_FindSharedMemoryManager;
+      if LPMemoryManagerEx <> nil then
       begin
-        LPMemoryManagerEx := FastMM_FindSharedMemoryManager;
-        if LPMemoryManagerEx <> nil then
-        begin
 
+        {May not switch memory manager after memory has been allocated}
+        if not FastMM_HasLivePointers then
+        begin
           InstalledMemoryManager := LPMemoryManagerEx^;
           SetMemoryManager(InstalledMemoryManager);
           CurrentInstallationState := mmisUsingSharedMemoryManager;
@@ -9572,21 +10596,30 @@ begin
           {Free the address space slack, since it will not be needed.}
           ReleaseEmergencyReserveAddressSpace;
 
+          {Allocations are now served by the shared memory manager, so the arena affinity slots are not needed either.}
+          SetMemoryManagerLock.Lock;
+          try
+            FreeSmallBlockArenaAffinitySlots;
+          finally
+            SetMemoryManagerLock.Unlock;
+          end;
+
           Result := True;
         end
         else
+        begin
+          {Memory has already been allocated using this memory manager.  We cannot rip the memory manager out from
+          under live pointers.}
+          LTokenValues := Default(TEventLogTokenValues);
+          AddTokenValues_GeneralTokens(LTokenValues, @LTokenValueBuffer, @LTokenValueBuffer[High(LTokenValueBuffer)]);
+          LogEvent(mmetCannotSwitchToSharedMemoryManagerWithLivePointers, LTokenValues);
+
           Result := False;
+        end;
+
       end
       else
-      begin
-        {Memory has already been allocated using this memory manager.  We cannot rip the memory manager out from under
-        live pointers.}
-        LTokenValues := Default(TEventLogTokenValues);
-        AddTokenValues_GeneralTokens(LTokenValues, @LTokenValueBuffer, @LTokenValueBuffer[High(LTokenValueBuffer)]);
-        LogEvent(mmetCannotSwitchToSharedMemoryManagerWithLivePointers, LTokenValues);
-
         Result := False;
-      end;
     end
     else
     begin
@@ -9675,14 +10708,17 @@ begin
       Break;
     end;
     {Find a matching entry.  If an exact size match is not required and the leak is larger than the current entry, use
-    it if the expected size of the next entry is too large.}
+    it unless the next entry is a better fit.  The next entry can only be a better fit if it is for the same address and
+    class:  The list may contain entries for other classes with sizes in between.}
     if (LPInsertAfter.LeakAddress = APNewEntry.LeakAddress)
       and ((LPInsertAfter.LeakedClass = APNewEntry.LeakedClass))
       and ((LPInsertAfter.LeakSize = APNewEntry.LeakSize)
         or ((not AExactSizeMatch)
           and (LPInsertAfter.LeakSize < APNewEntry.LeakSize)
           and ((LPInsertAfter.NextLeak = nil)
-            or (LPInsertAfter.NextLeak.LeakSize > APNewEntry.LeakSize))
+            or (LPInsertAfter.NextLeak.LeakSize > APNewEntry.LeakSize)
+            or (LPInsertAfter.NextLeak.LeakAddress <> APNewEntry.LeakAddress)
+            or (LPInsertAfter.NextLeak.LeakedClass <> APNewEntry.LeakedClass))
           )) then
     begin
       if (LPInsertAfter.LeakCount + APNewEntry.LeakCount) >= 0 then
@@ -9933,10 +10969,6 @@ var
   LChildDirection: Boolean;
   i: Integer;
 begin
-  {If there's no space to add another entry then we need to abort in order to avoid a potential buffer overrun.}
-  if APLeakSummary.LeakCount >= Length(APLeakSummary.MemoryLeakEntries) then
-    Exit;
-
   {Try to find the block type in the list.}
   i := 0;
   if APLeakSummary.LeakCount > 0 then
@@ -9967,6 +10999,11 @@ begin
       i := LPSummaryEntry.ChildIndexes[LChildDirection];
       if i = 0 then
       begin
+        {If there's no space to add another entry then we need to abort in order to avoid a potential buffer overrun.
+        This is only checked here, so that leaks of block types that are already in the list are still counted.}
+        if APLeakSummary.LeakCount >= Length(APLeakSummary.MemoryLeakEntries) then
+          Exit;
+
         LPSummaryEntry.ChildIndexes[LChildDirection] := APLeakSummary.LeakCount;
         Break;
       end;
@@ -9991,11 +11028,26 @@ var
   LTokenValues: TEventLogTokenValues;
   LTokenValueBuffer: array[0..CTokenBufferMaxWideChars - 1] of WideChar;
   LPBufferPos, LPBufferEnd: PWideChar;
+  LPBlock: Pointer;
+  LBlockUsableSize: NativeInt;
 begin
   LPLeakSummary := ABlockInfo.UserData;
 
+  {A debug block whose header was overwritten (by an underrun of the block, for example) is reported as the block that
+  contains it, without its debug information:  The flags, the user size and the stack trace entry count in the header
+  cannot be trusted, and logging the block through them could raise an exception or read past the block, which would
+  lose the leak report.}
+  LPBlock := ABlockInfo.BlockAddress;
+  LBlockUsableSize := ABlockInfo.UsableSize;
+  if (ABlockInfo.DebugInformation <> nil)
+    and (ABlockInfo.DebugInformation.CalculateHeaderCheckSum <> ABlockInfo.DebugInformation.HeaderCheckSum) then
+  begin
+    LPBlock := ABlockInfo.DebugInformation;
+    LBlockUsableSize := FastMM_BlockCurrentUserBytes(LPBlock);
+  end;
+
   {Is this an expected memory leak?  If so, ignore it.}
-  if FastMM_PerformMemoryLeakCheck_DetectLeakType(ABlockInfo.BlockAddress, ABlockInfo.UsableSize) <> mltUnexpectedLeak then
+  if FastMM_PerformMemoryLeakCheck_DetectLeakType(LPBlock, LBlockUsableSize) <> mltUnexpectedLeak then
     Exit;
 
   {If individual leaks must be reported, report the leak now.}
@@ -10005,18 +11057,26 @@ begin
 
     LPBufferEnd := @LTokenValueBuffer[High(LTokenValueBuffer)];
     LPBufferPos := AddTokenValues_GeneralTokens(LTokenValues, @LTokenValueBuffer, LPBufferEnd);
-    AddTokenValues_BlockTokens(LTokenValues, ABlockInfo.BlockAddress, LPBufferPos, LPBufferEnd);
+    AddTokenValues_BlockTokens(LTokenValues, LPBlock, LPBufferPos, LPBufferEnd);
 
-    {If leak detail is logged to file, then open the log file once and close it after all leaks have been logged.}
+    {If leak detail is logged to file, then open the log file once and close it after all leaks have been logged.  The
+    lock must be released again before LogEvent, which acquires it.}
     if mmetUnexpectedMemoryLeakDetail in FastMM_LogToFileEvents then
-      OpenEventLogFile;
+    begin
+      EventLogLock.Lock;
+      try
+        OpenEventLogFile;
+      finally
+        EventLogLock.Unlock;
+      end;
+    end;
 
     LogEvent(mmetUnexpectedMemoryLeakDetail, LTokenValues);
   end;
 
   {Add the block to the memory leak summary.}
-  LBlockContentType := DetectBlockContentType(ABlockInfo.BlockAddress, ABlockInfo.UsableSize);
-  FastMM_PerformMemoryLeakCheck_AddBlockToLeakSummary(LPLeakSummary, ABlockInfo.UsableSize, LBlockContentType);
+  LBlockContentType := DetectBlockContentType(LPBlock, LBlockUsableSize);
+  FastMM_PerformMemoryLeakCheck_AddBlockToLeakSummary(LPLeakSummary, LBlockUsableSize, LBlockContentType);
 end;
 
 procedure FastMM_PerformMemoryLeakCheck_SortNodes(var ALeakSummary: TMemoryLeakSummary);
@@ -10049,7 +11109,9 @@ begin
   end;
 end;
 
-procedure FastMM_PerformMemoryLeakCheck_LogLeakSummary(var ALeakSummary: TMemoryLeakSummary);
+{Logs the leak summary.  If AAllBlocksWalked = False the leak check skipped blocks, and the summary says so.  If it
+found no leaks either, only the incomplete leak check is reported (see LogEvent).}
+procedure FastMM_PerformMemoryLeakCheck_LogLeakSummary(var ALeakSummary: TMemoryLeakSummary; AAllBlocksWalked: Boolean);
 const
   CLeakTextMaxSize = 32768;
   CTokenValueBufferSize = CLeakTextMaxSize + 1024; //Need space for the general tokens + the leak text
@@ -10059,10 +11121,10 @@ const
   CLeakMultiple = ' x ';
 var
   LCurrentLeakSize: NativeInt;
-  LLeakIndex: Integer;
+  LLeakIndex, LLeakEntriesCharCount: Integer;
   LLeakEntriesText: array[0..CLeakTextMaxSize] of WideChar;
   LTokenValueBuffer: array[0..CTokenValueBufferSize] of WideChar;
-  LPBufferPos, LPBufferEnd, LPTokenBufferPos: PWideChar;
+  LPBufferPos, LPBufferEnd, LPTokenBufferPos, LPTokenBufferEnd: PWideChar;
   LTokenValues: TEventLogTokenValues;
 begin
   {Sort the leaks in ascending size and descending type order.}
@@ -10096,10 +11158,21 @@ begin
 
   {Build the token dictionary for the leak summary.}
   LTokenValues := Default(TEventLogTokenValues);
-  LPTokenBufferPos := AddTokenValues_GeneralTokens(LTokenValues, @LTokenValueBuffer,
-    @LTokenValueBuffer[High(LTokenValueBuffer)]);
-  AddTokenValue(LTokenValues, CEventLogTokenLeakSummaryEntries, @LLeakEntriesText,
-    CharCount(LPBufferPos, @LLeakEntriesText), LPTokenBufferPos, @LTokenValueBuffer[High(LTokenValueBuffer)]);
+  LPTokenBufferEnd := @LTokenValueBuffer[High(LTokenValueBuffer)];
+  LPTokenBufferPos := AddTokenValues_GeneralTokens(LTokenValues, @LTokenValueBuffer, LPTokenBufferEnd);
+  if not AAllBlocksWalked then
+  begin
+    LPTokenBufferPos := AddTokenValue(LTokenValues, CEventLogTokenIncompleteLeakCheckWarning,
+      FastMM_MemoryLeakSummaryMessage_IncompleteWarning,
+      GetStringLength(FastMM_MemoryLeakSummaryMessage_IncompleteWarning), LPTokenBufferPos, LPTokenBufferEnd);
+  end;
+  {The entries are cut short if they do not fit after the other tokens:  Without the entries token LogEvent reports that
+  no leaks were found.}
+  LLeakEntriesCharCount := CharCount(LPBufferPos, @LLeakEntriesText);
+  if LLeakEntriesCharCount > CharCount(LPTokenBufferEnd, LPTokenBufferPos) - 1 then
+    LLeakEntriesCharCount := CharCount(LPTokenBufferEnd, LPTokenBufferPos) - 1;
+  AddTokenValue(LTokenValues, CEventLogTokenLeakSummaryEntries, @LLeakEntriesText, LLeakEntriesCharCount,
+    LPTokenBufferPos, LPTokenBufferEnd);
 
   LogEvent(mmetUnexpectedMemoryLeakSummary, LTokenValues);
 end;
@@ -10109,21 +11182,28 @@ const
   CFastMM_PerformMemoryLeakCheck_LockTimeout = 1000;
 var
   LLeakSummary: TMemoryLeakSummary;
+  LAllBlocksWalked: Boolean;
 begin
   LLeakSummary := Default(TMemoryLeakSummary);
 
-  FastMM_WalkBlocks(FastMM_PerformMemoryLeakCheck_CallBack, [btLargeBlock, btMediumBlock, btSmallBlock], True,
-    @LLeakSummary, CFastMM_PerformMemoryLeakCheck_LockTimeout);
+  LAllBlocksWalked := FastMM_WalkBlocks(FastMM_PerformMemoryLeakCheck_CallBack,
+    [btLargeBlock, btMediumBlock, btSmallBlock], True, @LLeakSummary, CFastMM_PerformMemoryLeakCheck_LockTimeout);
 
-  {Build the leak summary by walking all the block categories.}
-  if (LLeakSummary.LeakCount > 0)
+  {Log the leak summary.  If blocks were skipped it is logged even if no leaks were found, since the skipped blocks may
+  have been leaks.}
+  if ((LLeakSummary.LeakCount > 0) or (not LAllBlocksWalked))
     and (mmetUnexpectedMemoryLeakSummary in (FastMM_OutputDebugStringEvents + FastMM_LogToFileEvents + FastMM_MessageBoxEvents)) then
   begin
-    FastMM_PerformMemoryLeakCheck_LogLeakSummary(LLeakSummary);
+    FastMM_PerformMemoryLeakCheck_LogLeakSummary(LLeakSummary, LAllBlocksWalked);
   end;
 
   {The event log file would have been opened when the first leak was detected.}
-  CloseEventLogFile;
+  EventLogLock.Lock;
+  try
+    CloseEventLogFile;
+  finally
+    EventLogLock.Unlock;
+  end;
 end;
 
 
@@ -10131,27 +11211,118 @@ end;
 {-------------Initialization/installation----------------}
 {--------------------------------------------------------}
 
+{Switches small block arena affinity on or off, according to the optimization strategy and debug mode:  It is switched
+on while the strategy is mmosOptimizeForSpeed and debug mode is off (and the slots are allocated, see
+AllocateSmallBlockArenaAffinitySlots).  In debug mode small block spans are normally never freed
+(dmoNeverFreeSmallBlockSpans), so they stay in the arena that allocated them even once they are empty:  With affinity
+the spans filled by the threads of one arena could never be used by the threads of another, and memory usage would grow
+towards the sum of the peaks of all the arenas.  Debug mode also gains little from affinity, since every debug mode
+allocation and free does far more work than contention for arena 0 costs.
+
+DebugModeActive tells whether the debug mode entry points are in use.  It only changes in
+FastMM_SetMemoryManagerEntryPoints, which calls this procedure afterwards.  The caller must hold SetMemoryManagerLock.}
+procedure UpdateSmallBlockArenaAffinity;
+begin
+  SetSmallBlockArenaAffinityActive((OptimizationStrategy = mmosOptimizeForSpeed) and (not DebugModeActive));
+end;
+
+{Sets up the small block arenas up to ACount that have not been set up yet:  Their managers start out empty, with the
+block sizes, span sizes and move procedures of arena 0, which must have been set up.  Then the new arenas are made
+visible to other threads (SmallBlockArenasEnd and SmallBlockArenasSetUp).  The caller must hold SetMemoryManagerLock.}
+procedure SetUpSmallBlockArenas(ACount: Integer);
+var
+  LArenaIndex, LManagerIndex: Integer;
+  LPArena0Manager, LPSmallBlockManager: PSmallBlockManager;
+begin
+  if ACount <= SmallBlockArenasSetUp then
+    Exit;
+
+  for LArenaIndex := SmallBlockArenasSetUp to ACount - 1 do
+  begin
+    for LManagerIndex := 0 to CSmallBlockTypeCount - 1 do
+    begin
+      LPArena0Manager := @SmallBlockManagers[0][LManagerIndex];
+      LPSmallBlockManager := @SmallBlockManagers[LArenaIndex][LManagerIndex];
+
+      {The circular list is empty initially.}
+      LPSmallBlockManager.FirstPartiallyFreeSpan := PSmallBlockSpanHeader(LPSmallBlockManager);
+      LPSmallBlockManager.LastPartiallyFreeSpan := PSmallBlockSpanHeader(LPSmallBlockManager);
+
+      LPSmallBlockManager.LastSmallBlockSequentialFeedOffset.IntegerValue := CSmallBlockSpanHeaderSize;
+      LPSmallBlockManager.SequentialFeedSmallBlockSpan := nil;
+      LPSmallBlockManager.PendingFreeList := nil;
+      LPSmallBlockManager.SmallBlockManagerLocked := 0;
+      LPSmallBlockManager.BlockSize := LPArena0Manager.BlockSize;
+      LPSmallBlockManager.MinimumSpanSize := LPArena0Manager.MinimumSpanSize;
+      LPSmallBlockManager.OptimalSpanSize := LPArena0Manager.OptimalSpanSize;
+      LPSmallBlockManager.UpsizeMoveProcedure := LPArena0Manager.UpsizeMoveProcedure;
+    end;
+  end;
+
+  {Without the barrier an ARM CPU may make the new end visible to other threads before the managers.}
+  WeakMemoryOrderingBarrier;
+  SmallBlockArenasEnd := NativeUInt(@SmallBlockManagers) + NativeUInt(ACount) * SizeOf(TSmallBlockArena);
+  SmallBlockArenasSetUp := ACount;
+end;
+
+procedure FastMM_SetSmallBlockArenaCount(ACount: Integer);
+begin
+  if ACount < 1 then
+    ACount := 1;
+  if ACount > CFastMM_MaxSmallBlockArenaCount then
+    ACount := CFastMM_MaxSmallBlockArenaCount;
+
+  SetMemoryManagerLock.Lock;
+  try
+    {Arenas can only be set up once arena 0 has been set up, since they are set up from it:  Before FastMM is
+    initialized only the number is put in use, and FastMM_InitializeMemoryManager then puts the default in use.}
+    if SmallBlockArenasSetUp > 0 then
+    begin
+      SetUpSmallBlockArenas(ACount);
+      {The arenas are set up (and the barrier in SetUpSmallBlockArenas ordered that before this), so new spans may now
+      be allocated in them, and threads may be given them.}
+      SmallBlockArenasInUseEnd := NativeUInt(@SmallBlockManagers) + NativeUInt(ACount) * SizeOf(TSmallBlockArena);
+    end;
+    SmallBlockArenaCount := ACount;
+  finally
+    SetMemoryManagerLock.Unlock;
+  end;
+end;
+
+function FastMM_GetSmallBlockArenaCount: Integer;
+begin
+  Result := SmallBlockArenaCount;
+end;
+
 procedure FastMM_SetOptimizationStrategy(AStrategy: TFastMM_MemoryManagerOptimizationStrategy);
 begin
-  OptimizationStrategy := AStrategy;
+  {The strategy and everything that follows from it are changed together under the lock, so that two threads changing
+  the strategy at the same time cannot leave parts of both in effect.}
+  SetMemoryManagerLock.Lock;
+  try
+    OptimizationStrategy := AStrategy;
+    UpdateSmallBlockArenaAffinity;
 
-  case AStrategy of
+    case AStrategy of
 
-    mmosOptimizeForSpeed:
-    begin
-      DefaultMediumBlockSpanSize := CMaximumMediumBlockSpanSize;
+      mmosOptimizeForSpeed:
+      begin
+        DefaultMediumBlockSpanSize := CMaximumMediumBlockSpanSize;
+      end;
+
+      mmosOptimizeForLowMemoryUsage:
+      begin
+        DefaultMediumBlockSpanSize := 1024 * 1024 * 3 div 2;
+      end;
+
+    else
+      begin
+        DefaultMediumBlockSpanSize := 3 * 1024 * 1024;
+      end;
+
     end;
-
-    mmosOptimizeForLowMemoryUsage:
-    begin
-      DefaultMediumBlockSpanSize := 1024 * 1024 * 3 div 2;
-    end;
-
-  else
-    begin
-      DefaultMediumBlockSpanSize := 3 * 1024 * 1024;
-    end;
-
+  finally
+    SetMemoryManagerLock.Unlock;
   end;
 end;
 
@@ -10347,7 +11518,8 @@ begin
         end
         else
           Result := @MoveMultipleOf64_Large;
-      end else if (ASmallBlockSize and 31) = 0 then
+      end
+      else if (ASmallBlockSize and 31) = 0 then
       begin
 {$ifdef X86ASM}
         if LSSE2Available then
@@ -10355,7 +11527,8 @@ begin
         else
 {$endif}
           Result := @MoveMultipleOf32;
-      end else if (ASmallBlockSize and 15) = 0 then
+      end
+      else if (ASmallBlockSize and 15) = 0 then
       begin
 {$ifdef X86ASM}
         if LSSE2Available then
@@ -10365,7 +11538,8 @@ begin
           Result := @MoveMultipleOf16;
 {$ifdef 32Bit}
       {Under 64-bit there are no block sizes that are a multiple of 8.}
-      end else if (ASmallBlockSize and 7) = 0 then
+      end
+      else if (ASmallBlockSize and 7) = 0 then
       begin
         Result := @MoveMultipleOf8;
 {$endif}
@@ -10403,13 +11577,16 @@ begin
   {$if CMediumBlockSpanHeaderSize and 63 <> 0} {$message error 'Medium block span header size must be multiple of 64 bytes'} {$endif}
 
   {$if CSmallBlockManagerSize and 63 <> 0} {$message error 'Small block manager size must be a multiple of 64 bytes'} {$endif}
+  {$if CFastMM_DefaultSmallBlockArenaCount > CFastMM_MaxSmallBlockArenaCount}
+  {$message error 'Too many small block arenas'}
+  {$endif}
   {$if CSmallBlockManagerSize <> (1 shl CSmallBlockManagerSizeBits)} {$message error 'Small block manager size mismatch'} {$endif}
 
   {$if CLargeBlockManagerSize and 63 <> 0} {$message error 'Large block manager size must be a multiple of 64 bytes'} {$endif}
 
   {---------General configuration-------}
 
-  FastMM_SetOptimizationStrategy(mmosBalanced);
+  FastMM_SetOptimizationStrategy(mmosOptimizeForSpeed);
   FastMM_SetDebugModeStackTraceEntryCount(CFastMM_StackTrace_DefaultEntryCount);
 
   GetMemoryManager(PreviousMemoryManager);
@@ -10422,7 +11599,7 @@ begin
   {Build the request size to small block type lookup table.}
   FastMM_BuildSmallBlockTypeLookupTable;
 
-  {Initialize all the small block arenas}
+  {Set up small block arena 0.  The other arenas are set up from it, by FastMM_SetSmallBlockArenaCount.}
   for LBlockSizeIndex := 0 to CSmallBlockTypeCount - 1 do
   begin
     LSmallBlockSize := CSmallBlockSizes[LBlockSizeIndex];
@@ -10450,24 +11627,25 @@ begin
     sized small blocks).}
     LManagerIndex := SmallBlockManagerIndexFromSizeIndex(LBlockSizeIndex);
 
-    for LArenaInd := 0 to CFastMM_SmallBlockArenaCount - 1 do
-    begin
-      LPSmallBlockManager := @SmallBlockManagers[LArenaInd, LManagerIndex];
+    LPSmallBlockManager := @SmallBlockManagers[0, LManagerIndex];
 
-      {The circular list is empty initially.}
-      LPSmallBlockManager.FirstPartiallyFreeSpan := PSmallBlockSpanHeader(LPSmallBlockManager);
-      LPSmallBlockManager.LastPartiallyFreeSpan := PSmallBlockSpanHeader(LPSmallBlockManager);
+    {The circular list is empty initially.}
+    LPSmallBlockManager.FirstPartiallyFreeSpan := PSmallBlockSpanHeader(LPSmallBlockManager);
+    LPSmallBlockManager.LastPartiallyFreeSpan := PSmallBlockSpanHeader(LPSmallBlockManager);
 
-      LPSmallBlockManager.LastSmallBlockSequentialFeedOffset.IntegerAndABACounter := 0;
-      LPSmallBlockManager.BlockSize := Word(LSmallBlockSize);
-      LPSmallBlockManager.MinimumSpanSize := LMinimumSmallBlockSpanSize;
-      LPSmallBlockManager.OptimalSpanSize := LOptimalSmallBlockSpanSize;
+    LPSmallBlockManager.LastSmallBlockSequentialFeedOffset.IntegerValue := CSmallBlockSpanHeaderSize;
+    LPSmallBlockManager.BlockSize := Word(LSmallBlockSize);
+    LPSmallBlockManager.MinimumSpanSize := LMinimumSmallBlockSpanSize;
+    LPSmallBlockManager.OptimalSpanSize := LOptimalSmallBlockSpanSize;
 
-      LPSmallBlockManager.UpsizeMoveProcedure := FastMM_InitializeMemoryManager_GetOptimalMoveProc(
-        LPSmallBlockManager.BlockSize);
-
-    end;
+    LPSmallBlockManager.UpsizeMoveProcedure := FastMM_InitializeMemoryManager_GetOptimalMoveProc(
+      LPSmallBlockManager.BlockSize);
   end;
+  SmallBlockArenasEnd := NativeUInt(@SmallBlockManagers) + SizeOf(TSmallBlockArena);
+  SmallBlockArenasSetUp := 1;
+
+  {Set up the other small block arenas, up to the default number.}
+  FastMM_SetSmallBlockArenaCount(CFastMM_DefaultSmallBlockArenaCount);
 
   {---------Medium blocks-------}
   for LArenaInd := 0 to CFastMM_MediumBlockArenaCount - 1 do
@@ -10477,6 +11655,7 @@ begin
     {The circular list of spans is empty initially.}
     LPMediumBlockManager.FirstMediumBlockSpanHeader := PMediumBlockSpanHeader(LPMediumBlockManager);
     LPMediumBlockManager.LastMediumBlockSpanHeader := PMediumBlockSpanHeader(LPMediumBlockManager);
+    LPMediumBlockManager.LastMediumBlockSequentialFeedOffset.IntegerValue := CMediumBlockSpanHeaderSize;
 
     {All the free block bins are empty.}
     for LBinInd := 0 to CMediumBlockBinCount - 1 do
@@ -10495,7 +11674,7 @@ begin
     LPLargeBlockManager := @LargeBlockManagers[LArenaInd];
 
     LPLargeBlockManager.FirstLargeBlockHeader := PLargeBlockHeader(LPLargeBlockManager);
-    LPLargeBlockManager.LastLargeBlockHeader := PLargeBlockHeader(LPLargeBlockManager)
+    LPLargeBlockManager.LastLargeBlockHeader := PLargeBlockHeader(LPLargeBlockManager);
   end;
 
   {---------Debug setup-------}
@@ -10551,13 +11730,13 @@ begin
     FilLChar(LPMediumBlockManager.MediumBlockBinBitmaps, SizeOf(LPMediumBlockManager.MediumBlockBinBitmaps), 0);
     for LBinIndex := 0 to CMediumBlockBinCount - 1 do
       LPMediumBlockManager.FirstFreeBlockInBin[LBinIndex] := @LPMediumBlockManager.FirstFreeBlockInBin[LBinIndex];
-    LPMediumBlockManager.LastMediumBlockSequentialFeedOffset.IntegerValue := 0;
+    LPMediumBlockManager.LastMediumBlockSequentialFeedOffset.IntegerValue := CMediumBlockSpanHeaderSize;
     LPMediumBlockManager.SequentialFeedMediumBlockSpan := nil;
     LPMediumBlockManager.PendingFreeList := nil;
   end;
 
   {Clear all small block types}
-  for LArenaIndex := 0 to High(SmallBlockManagers) do
+  for LArenaIndex := 0 to SmallBlockArenasSetUp - 1 do
   begin
     LPSmallBlockArena := @SmallBlockManagers[LArenaIndex];
 
@@ -10566,7 +11745,7 @@ begin
       LPSmallBlockManager := @LPSmallBlockArena[LBlockTypeIndex];
       LPSmallBlockManager.FirstPartiallyFreeSpan := PSmallBlockSpanHeader(LPSmallBlockManager);
       LPSmallBlockManager.LastPartiallyFreeSpan := PSmallBlockSpanHeader(LPSmallBlockManager);
-      LPSmallBlockManager.LastSmallBlockSequentialFeedOffset.IntegerValue := 0;
+      LPSmallBlockManager.LastSmallBlockSequentialFeedOffset.IntegerValue := CSmallBlockSpanHeaderSize;
       LPSmallBlockManager.SequentialFeedSmallBlockSpan := nil;
       LPSmallBlockManager.PendingFreeList := nil;
     end;
@@ -10617,8 +11796,36 @@ begin
   Result := CurrentInstallationState;
 end;
 
+{Sets various configuration options based on whether debug mode is enabled and the options that are enabled for debug
+mode.}
+procedure ApplyDebugModeOptions;
+begin
+  if DebugModeActive then
+  begin
+    MayFreeSmallBlockSpans := not (dmoNeverFreeSmallBlockSpans in DebugModeOptions);
+    MayMergeFreeMediumBlocks := not (dmoNeverMergeFreeMediumBlocks in DebugModeOptions);
+  end
+  else
+  begin
+    MayFreeSmallBlockSpans := True;
+    MayMergeFreeMediumBlocks := True;
+  end;
+end;
+
+procedure FastMM_ConfigureDebugMode;
+begin
+  {If both handlers have been assigned then we do not need to load the support DLL.}
+  if (@FastMM_GetStackTrace = @FastMM_NoOpGetStackTrace)
+    or (@FastMM_ConvertStackTraceToText = @FastMM_NoOpConvertStackTraceToText) then
+  begin
+    FastMM_LoadDebugSupportLibrary;
+  end;
+
+  DebugSupportConfigured := True;
+end;
+
 {Configures the appropriate entry points for each of the memory manager functions according to the current settings,
-e.g. whether debug or normal mode is in effect.}
+e.g. whether debug or normal mode is in effect.  The caller must hold SetMemoryManagerLock.}
 function FastMM_SetMemoryManagerEntryPoints: Boolean;
 var
   LNewMemoryManager: TMemoryManagerEx;
@@ -10638,13 +11845,22 @@ begin
       LNewMemoryManager.FreeMem := FastMM_FreeMem
     else
       LNewMemoryManager.FreeMem := FastMM_FreeMem_EraseBeforeFree;
-    LNewMemoryManager.ReallocMem := FastMM_ReallocMem;
+    if (EraseAllocatedBlockContentCounter <= 0) and (EraseFreedBlockContentCounter <= 0) then
+      LNewMemoryManager.ReallocMem := FastMM_ReallocMem
+    else
+      LNewMemoryManager.ReallocMem := FastMM_ReallocMem_EraseBlockContent;
     LNewMemoryManager.AllocMem := FastMM_AllocMem;
     LNewMemoryManager.RegisterExpectedMemoryLeak := FastMM_RegisterExpectedMemoryLeak;
     LNewMemoryManager.UnregisterExpectedMemoryLeak := FastMM_UnregisterExpectedMemoryLeak;
   end
   else
   begin
+    {Configure debug support, e.g. load the debug support library, the first time the debug mode entry points are set.
+    This is done here rather than in FastMM_EnterDebugMode, since debug mode may have been entered before the memory
+    manager was installed.}
+    if not DebugSupportConfigured then
+      FastMM_ConfigureDebugMode;
+
     LNewMemoryManager.GetMem := FastMM_DebugGetMem;
     LNewMemoryManager.FreeMem := FastMM_DebugFreeMem;
     LNewMemoryManager.ReallocMem := FastMM_DebugReallocMem;
@@ -10655,6 +11871,17 @@ begin
 
   SetMemoryManager(LNewMemoryManager);
   InstalledMemoryManager := LNewMemoryManager;
+
+  {The new memory manager entry points have been set, so update the flags to indicate which modes are active.}
+  DebugModeActive := DebugModeCounter > 0;
+  EraseAllocatedBlockContentActive := EraseAllocatedBlockContentCounter > 0;
+  EraseFreedBlockContentActive := EraseFreedBlockContentCounter > 0;
+
+  {Update some configuration options based on whether debug mode is enabled or not, and if enabled the options that are
+  set for debug mode.}
+  ApplyDebugModeOptions;
+  {Small block arena affinity is off in debug mode.}
+  UpdateSmallBlockArenaAffinity;
 
   Result := True;
 end;
@@ -10684,11 +11911,24 @@ begin
     Exit;
   end;
 
-  if FastMM_SetMemoryManagerEntryPoints then
-  begin
-    CurrentInstallationState := mmisInstalled;
+  {The small block arena affinity slots are allocated now, early in the life of the process, and kept while FastMM is
+  installed, whatever the optimization strategy (see AllocateSmallBlockArenaAffinitySlots).  They must be in place
+  before the first allocation, so they are allocated before the entry points are set, and setting the entry points
+  then switches affinity on or off.}
+  SetMemoryManagerLock.Lock;
+  try
+    AllocateSmallBlockArenaAffinitySlots;
 
-    EnsureEmergencyReserveAddressSpaceAllocated;
+    if FastMM_SetMemoryManagerEntryPoints then
+    begin
+      CurrentInstallationState := mmisInstalled;
+
+      EnsureEmergencyReserveAddressSpaceAllocated;
+    end
+    else
+      FreeSmallBlockArenaAffinitySlots;
+  finally
+    SetMemoryManagerLock.Unlock;
   end;
 end;
 
@@ -10702,6 +11942,15 @@ begin
       SetMemoryManager(PreviousMemoryManager);
       InstalledMemoryManager := PreviousMemoryManager;
       CurrentInstallationState := mmisDefaultMemoryManagerInUse;
+
+      {If another memory manager had been installed on top of this one, then it could still pass calls through, so the
+      slots are only freed here once FastMM has actually been uninstalled.  (FastMM_Finalize frees them regardless.)}
+      SetMemoryManagerLock.Lock;
+      try
+        FreeSmallBlockArenaAffinitySlots;
+      finally
+        SetMemoryManagerLock.Unlock;
+      end;
     end;
   end;
 end;
@@ -10719,6 +11968,7 @@ begin
     DebugLibrary_GetRawStackTrace := Winapi.Windows.GetProcAddress(DebugSupportLibraryHandle, PAnsiChar('GetRawStackTrace'));
     DebugLibrary_GetFrameBasedStackTrace := Winapi.Windows.GetProcAddress(DebugSupportLibraryHandle, PAnsiChar('GetFrameBasedStackTrace'));
     DebugLibrary_LogStackTrace_Legacy := Winapi.Windows.GetProcAddress(DebugSupportLibraryHandle, PAnsiChar('LogStackTrace'));
+    DebugLibrary_LogStackTraceW := Winapi.Windows.GetProcAddress(DebugSupportLibraryHandle, PAnsiChar('LogStackTraceW'));
 
     {Try to use the stack trace routines from the debug support library, if available.}
     if (@FastMM_GetStackTrace = @FastMM_NoOpGetStackTrace)
@@ -10727,10 +11977,14 @@ begin
       FastMM_GetStackTrace := DebugLibrary_GetRawStackTrace;
     end;
 
-    if (@FastMM_ConvertStackTraceToText = @FastMM_NoOpConvertStackTraceToText)
-      and Assigned(DebugLibrary_LogStackTrace_Legacy) then
+    {LogStackTraceW is preferred:  The legacy routine produces ANSI text, which loses the characters that are not in
+    the system code page.}
+    if @FastMM_ConvertStackTraceToText = @FastMM_NoOpConvertStackTraceToText then
     begin
-      FastMM_ConvertStackTraceToText := FastMM_DebugLibrary_LegacyLogStackTrace_Wrapper;
+      if Assigned(DebugLibrary_LogStackTraceW) then
+        FastMM_ConvertStackTraceToText := DebugLibrary_LogStackTraceW
+      else if Assigned(DebugLibrary_LogStackTrace_Legacy) then
+        FastMM_ConvertStackTraceToText := FastMM_DebugLibrary_LegacyLogStackTrace_Wrapper;
     end;
 
     Result := True;
@@ -10738,12 +11992,22 @@ begin
   else
     Result := False;
 {$else}
+  {LogStackTraceW is looked up rather than imported, since older versions of the debug support library do not have
+  it.}
+  DebugLibrary_LogStackTraceW := Winapi.Windows.GetProcAddress(
+    Winapi.Windows.GetModuleHandle(CFastMM_DefaultDebugSupportLibraryName), PAnsiChar('LogStackTraceW'));
+
   {Use the stack trace routines from the debug support library.}
   if (@FastMM_GetStackTrace = @FastMM_NoOpGetStackTrace) then
     FastMM_GetStackTrace := @DebugLibrary_GetRawStackTrace;
 
   if (@FastMM_ConvertStackTraceToText = @FastMM_NoOpConvertStackTraceToText) then
-    FastMM_ConvertStackTraceToText := @FastMM_DebugLibrary_LegacyLogStackTrace_Wrapper;
+  begin
+    if Assigned(DebugLibrary_LogStackTraceW) then
+      FastMM_ConvertStackTraceToText := DebugLibrary_LogStackTraceW
+    else
+      FastMM_ConvertStackTraceToText := @FastMM_DebugLibrary_LegacyLogStackTrace_Wrapper;
+  end;
 
   Result := True;
 {$endif}
@@ -10762,10 +12026,13 @@ begin
     FastMM_GetStackTrace := @FastMM_NoOpGetStackTrace;
   end;
 
-  if @FastMM_ConvertStackTraceToText = @FastMM_DebugLibrary_LegacyLogStackTrace_Wrapper then
+  if (@FastMM_ConvertStackTraceToText = @FastMM_DebugLibrary_LegacyLogStackTrace_Wrapper)
+    or (@FastMM_ConvertStackTraceToText = @DebugLibrary_LogStackTraceW) then
   begin
     FastMM_ConvertStackTraceToText := @FastMM_NoOpConvertStackTraceToText;
   end;
+
+  DebugLibrary_LogStackTraceW := nil;
 
 {$ifndef FastMM_DebugLibraryStaticDependency}
   Winapi.Windows.FreeLibrary(DebugSupportLibraryHandle);
@@ -10776,67 +12043,126 @@ begin
   DebugLibrary_LogStackTrace_Legacy := nil;
 {$endif}
 
+  DebugSupportConfigured := False;
+
   Result := True;
 end;
 
-procedure FastMM_ConfigureDebugMode;
+function AdjustDebugModeCounter(ACounterAdjustment: Integer): Boolean;
 begin
-  {If both handlers have been assigned then we do not need to load the support DLL.}
-  if (@FastMM_GetStackTrace = @FastMM_NoOpGetStackTrace)
-    or (@FastMM_ConvertStackTraceToText = @FastMM_NoOpConvertStackTraceToText) then
-  begin
-    FastMM_LoadDebugSupportLibrary;
-  end;
+  SetMemoryManagerLock.Lock;
+  try
+    Inc(DebugModeCounter, ACounterAdjustment);
 
-  DebugSupportConfigured := True;
+    if CurrentInstallationState <> mmisInstalled then
+      Exit(False);
+
+    {Does the current state match the counter?  If not, try to set the memory manager.}
+    if (DebugModeCounter > 0) <> DebugModeActive then
+      Result := FastMM_SetMemoryManagerEntryPoints
+    else
+      Result := True;
+
+  finally
+    SetMemoryManagerLock.Unlock;
+  end;
 end;
 
 function FastMM_EnterDebugMode: Boolean;
 begin
-  SetMemoryManagerLock.Lock;
-  try
-    if CurrentInstallationState = mmisInstalled then
-    begin
-      Inc(DebugModeCounter);
-      if DebugModeCounter = 1 then
-      begin
-        if not DebugSupportConfigured then
-          FastMM_ConfigureDebugMode;
-
-        Result := FastMM_SetMemoryManagerEntryPoints;
-      end
-      else
-        Result := True;
-    end
-    else
-      Result := False;
-  finally
-    SetMemoryManagerLock.Unlock;
-  end;
+  Result := AdjustDebugModeCounter(1);
 end;
 
 function FastMM_ExitDebugMode: Boolean;
 begin
+  Result := AdjustDebugModeCounter(-1);
+end;
+
+function FastMM_DebugModeActive: Boolean;
+begin
+  Result := DebugModeActive;
+end;
+
+function FastMM_GetDebugModeOptions: TFastMM_DebugModeOptions;
+begin
+  Result := DebugModeOptions;
+end;
+
+procedure FastMM_SetDebugModeOptions(ADebugModeOptions: TFastMM_DebugModeOptions);
+begin
+  DebugModeOptions := ADebugModeOptions;
+
+  ApplyDebugModeOptions;
+end;
+
+function AdjustEraseAllocatedBlockContentCounter(ACounterAdjustment: Integer): Boolean;
+begin
   SetMemoryManagerLock.Lock;
   try
-    if CurrentInstallationState = mmisInstalled then
-    begin
-      Dec(DebugModeCounter);
-      if DebugModeCounter = 0 then
-        Result := FastMM_SetMemoryManagerEntryPoints
-      else
-        Result := True;
-    end
+    Inc(EraseAllocatedBlockContentCounter, ACounterAdjustment);
+
+    if CurrentInstallationState <> mmisInstalled then
+      Exit(False);
+
+    {Does the current state match the counter?  If not, try to set the memory manager.}
+    if (EraseAllocatedBlockContentCounter > 0) <> EraseAllocatedBlockContentActive then
+      Result := FastMM_SetMemoryManagerEntryPoints
     else
-      Result := False;
+      Result := True;
+
   finally
     SetMemoryManagerLock.Unlock;
   end;
 end;
 
-function FastMM_DebugModeActive: Boolean;
+function FastMM_BeginEraseAllocatedBlockContent: Boolean;
 begin
-  Result := DebugModeCounter > 0;
+  Result := AdjustEraseAllocatedBlockContentCounter(1);
+end;
+
+function FastMM_EndEraseAllocatedBlockContent: Boolean;
+begin
+  Result := AdjustEraseAllocatedBlockContentCounter(-1);
+end;
+
+function FastMM_EraseAllocatedBlockContentActive: Boolean;
+begin
+  Result := EraseAllocatedBlockContentActive;
+end;
+
+function AdjustEraseFreedBlockContentCounter(ACounterAdjustment: Integer): Boolean;
+begin
+  SetMemoryManagerLock.Lock;
+  try
+    Inc(EraseFreedBlockContentCounter, ACounterAdjustment);
+
+    if CurrentInstallationState <> mmisInstalled then
+      Exit(False);
+
+    {Does the current state match the counter?  If not, try to set the memory manager.}
+    if (EraseFreedBlockContentCounter > 0) <> EraseFreedBlockContentActive then
+      Result := FastMM_SetMemoryManagerEntryPoints
+    else
+      Result := True;
+
+  finally
+    SetMemoryManagerLock.Unlock;
+  end;
+end;
+
+function FastMM_BeginEraseFreedBlockContent: Boolean;
+begin
+  Result := AdjustEraseFreedBlockContentCounter(1);
+end;
+
+function FastMM_EndEraseFreedBlockContent: Boolean;
+begin
+  Result := AdjustEraseFreedBlockContentCounter(-1);
+end;
+
+function FastMM_EraseFreedBlockContentActive: Boolean;
+begin
+  Result := EraseFreedBlockContentActive;
 end;
 
 function FastMM_GetDebugModeStackTraceEntryCount: Byte;
@@ -10852,102 +12178,12 @@ begin
   DebugMode_StackTrace_EntryCount := AStackTraceEntryCount;
 end;
 
-function FastMM_BeginEraseAllocatedBlockContent: Boolean;
+{Applies the conditional defines that configure event reporting.  This must be done before the memory manager is
+installed, since installation errors are reported as events.}
+procedure FastMM_ApplyConditionalDefines_EventReporting;
 begin
-  SetMemoryManagerLock.Lock;
-  try
-    if CurrentInstallationState = mmisInstalled then
-    begin
-      Inc(EraseAllocatedBlockContentCounter);
-      if EraseAllocatedBlockContentCounter = 1 then
-        Result := FastMM_SetMemoryManagerEntryPoints
-      else
-        Result := True;
-    end
-    else
-      Result := False;
-  finally
-    SetMemoryManagerLock.Unlock;
-  end;
-end;
-
-function FastMM_EndEraseAllocatedBlockContent: Boolean;
-begin
-  SetMemoryManagerLock.Lock;
-  try
-    if CurrentInstallationState = mmisInstalled then
-    begin
-      Dec(EraseAllocatedBlockContentCounter);
-      if EraseAllocatedBlockContentCounter = 0 then
-        Result := FastMM_SetMemoryManagerEntryPoints
-      else
-        Result := True;
-    end
-    else
-      Result := False;
-  finally
-    SetMemoryManagerLock.Unlock;
-  end;
-end;
-
-function FastMM_EraseAllocatedBlockContentActive: Boolean;
-begin
-  Result := EraseAllocatedBlockContentCounter > 0;
-end;
-
-function FastMM_BeginEraseFreedBlockContent: Boolean;
-begin
-  SetMemoryManagerLock.Lock;
-  try
-    if CurrentInstallationState = mmisInstalled then
-    begin
-      Inc(EraseFreedBlockContentCounter);
-      if EraseFreedBlockContentCounter = 1 then
-        Result := FastMM_SetMemoryManagerEntryPoints
-      else
-        Result := True;
-    end
-    else
-      Result := False;
-  finally
-    SetMemoryManagerLock.Unlock;
-  end;
-end;
-
-function FastMM_EndEraseFreedBlockContent: Boolean;
-begin
-  SetMemoryManagerLock.Lock;
-  try
-    if CurrentInstallationState = mmisInstalled then
-    begin
-      Dec(EraseFreedBlockContentCounter);
-      if EraseFreedBlockContentCounter = 0 then
-        Result := FastMM_SetMemoryManagerEntryPoints
-      else
-        Result := True;
-    end
-    else
-      Result := False;
-  finally
-    SetMemoryManagerLock.Unlock;
-  end;
-end;
-
-function FastMM_EraseFreedBlockContentActive: Boolean;
-begin
-  Result := EraseFreedBlockContentCounter > 0;
-end;
-
-procedure FastMM_ApplyConditionalDefines;
-begin
-  {This procedure provides backward compatibility with the conditional defines of FastMM4.}
-
   {$ifdef FastMM_ClearLogFileOnStartup}
   FastMM_DeleteEventLogFile;
-  {$endif}
-
-  {$ifdef FastMM_Align16Bytes}
-  FastMM_EnterMinimumAddressAlignment(maa16Bytes);
   {$endif}
 
   {$ifdef FastMM_EnableMemoryLeakReporting}
@@ -10968,18 +12204,21 @@ begin
   {$ifdef FastMM_NoMessageBoxes}
   FastMM_MessageBoxEvents := [];
   {$endif}
+end;
 
-  {$ifdef FastMM_FullDebugModeWhenDLLAvailable}
-  {$define StartInDebugMode}
+{Applies the conditional defines that require the memory manager to be installed.}
+procedure FastMM_ApplyConditionalDefines_AfterInstallation;
+begin
+  {$ifdef FastMM_Align16Bytes}
+  FastMM_EnterMinimumAddressAlignment(maa16Bytes);
   {$endif}
 
-  {$ifdef FastMM_FullDebugMode}
-  {$define StartInDebugMode}
-  {$endif}
-
-  {$ifdef StartInDebugMode}
+  {$if defined(FastMM_FullDebugModeWhenDLLAvailable)}
   if FastMM_LoadDebugSupportLibrary then
     FastMM_EnterDebugMode;
+  {$elseif defined(FastMM_FullDebugMode)}
+  {Debug mode is entered even if the debug support library cannot be loaded, just without stack traces.}
+  FastMM_EnterDebugMode;
   {$endif}
 
   {$ifdef FastMM_ShareMM}
@@ -11103,13 +12342,14 @@ begin
   UnitCurrentlyInitialized := True;
 
   FastMM_InitializeMemoryManager;
+  FastMM_ApplyConditionalDefines_EventReporting;
   FastMM_InstallMemoryManager;
 
   {If installation was successful, check for any legacy FastMM4 conditional defines and adjust the configuration
   accordingly.}
   if CurrentInstallationState = mmisInstalled then
   begin
-    FastMM_ApplyConditionalDefines;
+    FastMM_ApplyConditionalDefines_AfterInstallation;
     Result := True;
   end
   else
@@ -11122,17 +12362,30 @@ begin
     Exit(False);
   UnitCurrentlyInitialized := False;
 
+  {Free the small block arena affinity slots even if FastMM stays installed:  Windows calls SmallBlockArenaThreadEnded
+  when a thread ends, so the FLS slot must be freed before this module can be unloaded.  Any later small block
+  allocations start at arena 0.}
+  SetMemoryManagerLock.Lock;
+  try
+    FreeSmallBlockArenaAffinitySlots;
+  finally
+    SetMemoryManagerLock.Unlock;
+  end;
+
   {Prevent a potential crash when the finalization code in system.pas tries to free PreferredLanguagesOverride after
   FastMM has been uninstalled:  https://quality.embarcadero.com/browse/RSP-16796}
-  if CurrentInstallationState = mmisInstalled then
+  if CurrentInstallationState in [mmisInstalled, mmisUsingSharedMemoryManager] then
     SetLocaleOverride('');
 
   {All pending frees must be released before a leak check can be performed.}
   FastMM_ProcessAllPendingFrees;
 
-  {Backward compatibility: If ReportMemoryLeaksOnShutdown = True then display the leak summary.}
+  {Backward compatibility: If ReportMemoryLeaksOnShutdown = True then display the leak summary, unless message boxes
+  have been disabled with the FastMM_NoMessageBoxes define.}
+  {$ifndef FastMM_NoMessageBoxes}
   if ReportMemoryLeaksOnShutdown then
     Include(FastMM_MessageBoxEvents, mmetUnexpectedMemoryLeakSummary);
+  {$endif}
 
   {Do a memory leak check if required.}
   if [mmetUnexpectedMemoryLeakDetail, mmetUnexpectedMemoryLeakSummary] * (FastMM_OutputDebugStringEvents + FastMM_LogToFileEvents + FastMM_MessageBoxEvents) <> [] then
@@ -11144,8 +12397,11 @@ begin
     FastMM_UninstallMemoryManager;
 
     {Free all memory.  If this is a .DLL that owns its own memory manager, then it is necessary to prevent the main
-    application from running out of address space.}
-    FastMM_FreeAllMemory;
+    application from running out of address space.  If FastMM could not be uninstalled because another memory manager
+    has been installed on top of it, then that memory manager may still pass calls through to FastMM, so the memory
+    must remain valid.}
+    if CurrentInstallationState <> mmisInstalled then
+      FastMM_FreeAllMemory;
   end;
 
   Result := True;
