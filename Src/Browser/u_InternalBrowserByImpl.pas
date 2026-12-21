@@ -113,7 +113,7 @@ begin
   end;
 
   if Assigned(FInternalBrowserFactory) and Assigned(FOnAfterImplChangeListener) then begin
-    FInternalBrowserFactory.BeforeChangeNotifier.Remove(FOnAfterImplChangeListener);
+    FInternalBrowserFactory.AfterChangeNotifier.Remove(FOnAfterImplChangeListener);
     FOnAfterImplChangeListener := nil;
   end;
 

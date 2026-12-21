@@ -611,11 +611,16 @@ begin
 end;
 
 procedure TInternalBrowserImplByEdge.SetVisible(const AIsVisible: Boolean);
+var
+  VParentForm: TCustomForm;
 begin
   FBrowser.IsVisible := AIsVisible;
   if AIsVisible then begin
     FParent.UpdateSize;
-    FParent.SetFocus;
+    VParentForm := GetParentForm(FParent);
+    if FParent.CanFocus and (VParentForm <> nil) and VParentForm.Visible and VParentForm.Enabled then begin
+      FParent.SetFocus;
+    end;
   end;
 end;
 
