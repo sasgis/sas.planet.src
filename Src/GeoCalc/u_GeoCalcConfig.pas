@@ -30,14 +30,37 @@ uses
   u_ConfigDataElementBase;
 
 type
-  TGeoCalcConfig = class(TConfigDataElementBase, IGeoCalcConfig)
+  TGeoCalcConfig = class(TConfigDataElementWithStaticBase, IGeoCalcConfig)
   private
     FDatumSource: TGeoCalcDatumSource;
+    FDistanceAlg: TGeoCalcDistanceAlg;
+    FAreaAlg: TGeoCalcAreaAlg;
+    FFixSelfIntersections: Boolean;
+    FUseCache: Boolean;
+    FCacheMaxEntries: Integer;
   private
     { IGeoCalcConfig }
     function GetDatumSource: TGeoCalcDatumSource;
     procedure SetDatumSource(const AValue: TGeoCalcDatumSource);
+
+    function GetDistanceAlg: TGeoCalcDistanceAlg;
+    procedure SetDistanceAlg(const AValue: TGeoCalcDistanceAlg);
+
+    function GetAreaAlg: TGeoCalcAreaAlg;
+    procedure SetAreaAlg(const AValue: TGeoCalcAreaAlg);
+
+    function GetFixSelfIntersections: Boolean;
+    procedure SetFixSelfIntersections(const AValue: Boolean);
+
+    function GetUseCache: Boolean;
+    procedure SetUseCache(const AValue: Boolean);
+
+    function GetCacheMaxEntries: Integer;
+    procedure SetCacheMaxEntries(const AValue: Integer);
+
+    function GetStatic: IGeoCalcConfigStatic;
   protected
+    function CreateStatic: IInterface; override;
     procedure DoReadConfig(const AConfigData: IConfigDataProvider); override;
     procedure DoWriteConfig(const AConfigData: IConfigDataWriteProvider); override;
   public
@@ -46,15 +69,105 @@ type
 
 implementation
 
+uses
+  u_BaseInterfacedObject;
+
+type
+  TGeoCalcConfigStatic = class(TBaseInterfacedObject, IGeoCalcConfigStatic)
+  private
+    FDatumSource: TGeoCalcDatumSource;
+    FDistanceAlg: TGeoCalcDistanceAlg;
+    FAreaAlg: TGeoCalcAreaAlg;
+    FFixSelfIntersections: Boolean;
+    FUseCache: Boolean;
+    FCacheMaxEntries: Integer;
+  private
+    { IGeoCalcConfigStatic }
+    function GetDatumSource: TGeoCalcDatumSource;
+    function GetDistanceAlg: TGeoCalcDistanceAlg;
+    function GetAreaAlg: TGeoCalcAreaAlg;
+    function GetFixSelfIntersections: Boolean;
+    function GetUseCache: Boolean;
+    function GetCacheMaxEntries: Integer;
+  public
+    constructor Create(
+      const ADatumSource: TGeoCalcDatumSource;
+      const ADistanceAlg: TGeoCalcDistanceAlg;
+      const AAreaAlg: TGeoCalcAreaAlg;
+      const AFixSelfIntersections: Boolean;
+      const AUseCache: Boolean;
+      const ACacheMaxEntries: Integer
+    );
+  end;
+
+{ TGeoCalcConfigStatic }
+
+constructor TGeoCalcConfigStatic.Create(
+  const ADatumSource: TGeoCalcDatumSource;
+  const ADistanceAlg: TGeoCalcDistanceAlg;
+  const AAreaAlg: TGeoCalcAreaAlg;
+  const AFixSelfIntersections: Boolean;
+  const AUseCache: Boolean;
+  const ACacheMaxEntries: Integer
+);
+begin
+  inherited Create;
+  FDatumSource := ADatumSource;
+  FDistanceAlg := ADistanceAlg;
+  FAreaAlg := AAreaAlg;
+  FFixSelfIntersections := AFixSelfIntersections;
+  FUseCache := AUseCache;
+  FCacheMaxEntries := ACacheMaxEntries;
+end;
+
+function TGeoCalcConfigStatic.GetDatumSource: TGeoCalcDatumSource;
+begin
+  Result := FDatumSource;
+end;
+
+function TGeoCalcConfigStatic.GetDistanceAlg: TGeoCalcDistanceAlg;
+begin
+  Result := FDistanceAlg;
+end;
+
+function TGeoCalcConfigStatic.GetAreaAlg: TGeoCalcAreaAlg;
+begin
+  Result := FAreaAlg;
+end;
+
+function TGeoCalcConfigStatic.GetFixSelfIntersections: Boolean;
+begin
+  Result := FFixSelfIntersections;
+end;
+
+function TGeoCalcConfigStatic.GetUseCache: Boolean;
+begin
+  Result := FUseCache;
+end;
+
+function TGeoCalcConfigStatic.GetCacheMaxEntries: Integer;
+begin
+  Result := FCacheMaxEntries;
+end;
+
 { TGeoCalcConfig }
 
 constructor TGeoCalcConfig.Create;
 begin
   inherited Create;
   FDatumSource := dsWGS84;
+  FDistanceAlg := daVincenty;
+  FAreaAlg := aaQGIS;
+  FFixSelfIntersections := False;
+  FUseCache := True;
+  FCacheMaxEntries := CGeoCalcCacheMaxEntriesDefault;
 end;
 
 procedure TGeoCalcConfig.DoReadConfig(const AConfigData: IConfigDataProvider);
+var
+  VDistanceAlg: TGeoCalcDistanceAlg;
+  VAreaAlg: TGeoCalcAreaAlg;
+  VCacheMaxEntries: Integer;
 begin
   inherited;
 
@@ -69,6 +182,27 @@ begin
       FDatumSource := dsWGS84;
     end;
 
+    VDistanceAlg := TGeoCalcDistanceAlg(AConfigData.ReadInteger('DistanceAlg', Integer(FDistanceAlg)));
+    if not (VDistanceAlg in [daVincenty, daGeographicLib]) then begin
+      VDistanceAlg := daGeographicLib;
+    end;
+    FDistanceAlg := VDistanceAlg;
+
+    VAreaAlg := TGeoCalcAreaAlg(AConfigData.ReadInteger('AreaAlg', Integer(FAreaAlg)));
+    if not (VAreaAlg in [aaQGIS, aaGeographicLib]) then begin
+      VAreaAlg := aaQGIS;
+    end;
+    FAreaAlg := VAreaAlg;
+
+    FFixSelfIntersections := AConfigData.ReadBool('FixSelfIntersections', FFixSelfIntersections);
+    FUseCache := AConfigData.ReadBool('UseCache', FUseCache);
+
+    VCacheMaxEntries := AConfigData.ReadInteger('CacheMaxEntries', FCacheMaxEntries);
+    if (VCacheMaxEntries < 1) or (VCacheMaxEntries > CGeoCalcCacheMaxEntriesLimit) then begin
+      VCacheMaxEntries := CGeoCalcCacheMaxEntriesDefault;
+    end;
+    FCacheMaxEntries := VCacheMaxEntries;
+
     SetChanged;
   finally
     UnlockWrite;
@@ -82,6 +216,11 @@ begin
   LockRead;
   try
     AConfigData.WriteInteger('DatumSource', Integer(FDatumSource));
+    AConfigData.WriteInteger('DistanceAlg', Integer(FDistanceAlg));
+    AConfigData.WriteInteger('AreaAlg', Integer(FAreaAlg));
+    AConfigData.WriteBool('FixSelfIntersections', FFixSelfIntersections);
+    AConfigData.WriteBool('UseCache', FUseCache);
+    AConfigData.WriteInteger('CacheMaxEntries', FCacheMaxEntries);
   finally
     UnlockRead;
   end;
@@ -108,6 +247,140 @@ begin
   finally
     UnlockWrite;
   end;
+end;
+
+function TGeoCalcConfig.GetDistanceAlg: TGeoCalcDistanceAlg;
+begin
+  LockRead;
+  try
+    Result := FDistanceAlg;
+  finally
+    UnlockRead;
+  end;
+end;
+
+procedure TGeoCalcConfig.SetDistanceAlg(const AValue: TGeoCalcDistanceAlg);
+begin
+  LockWrite;
+  try
+    if AValue <> FDistanceAlg then begin
+      FDistanceAlg := AValue;
+      SetChanged;
+    end;
+  finally
+    UnlockWrite;
+  end;
+end;
+
+function TGeoCalcConfig.GetAreaAlg: TGeoCalcAreaAlg;
+begin
+  LockRead;
+  try
+    Result := FAreaAlg;
+  finally
+    UnlockRead;
+  end;
+end;
+
+procedure TGeoCalcConfig.SetAreaAlg(const AValue: TGeoCalcAreaAlg);
+begin
+  LockWrite;
+  try
+    if AValue <> FAreaAlg then begin
+      FAreaAlg := AValue;
+      SetChanged;
+    end;
+  finally
+    UnlockWrite;
+  end;
+end;
+
+function TGeoCalcConfig.GetFixSelfIntersections: Boolean;
+begin
+  LockRead;
+  try
+    Result := FFixSelfIntersections;
+  finally
+    UnlockRead;
+  end;
+end;
+
+procedure TGeoCalcConfig.SetFixSelfIntersections(const AValue: Boolean);
+begin
+  LockWrite;
+  try
+    if AValue <> FFixSelfIntersections then begin
+      FFixSelfIntersections := AValue;
+      SetChanged;
+    end;
+  finally
+    UnlockWrite;
+  end;
+end;
+
+function TGeoCalcConfig.GetUseCache: Boolean;
+begin
+  LockRead;
+  try
+    Result := FUseCache;
+  finally
+    UnlockRead;
+  end;
+end;
+
+procedure TGeoCalcConfig.SetUseCache(const AValue: Boolean);
+begin
+  LockWrite;
+  try
+    if AValue <> FUseCache then begin
+      FUseCache := AValue;
+      SetChanged;
+    end;
+  finally
+    UnlockWrite;
+  end;
+end;
+
+function TGeoCalcConfig.GetCacheMaxEntries: Integer;
+begin
+  LockRead;
+  try
+    Result := FCacheMaxEntries;
+  finally
+    UnlockRead;
+  end;
+end;
+
+procedure TGeoCalcConfig.SetCacheMaxEntries(const AValue: Integer);
+begin
+  LockWrite;
+  try
+    if AValue <> FCacheMaxEntries then begin
+      Assert((AValue >= 1) and (AValue <= CGeoCalcCacheMaxEntriesLimit));
+      FCacheMaxEntries := AValue;
+      SetChanged;
+    end;
+  finally
+    UnlockWrite;
+  end;
+end;
+
+function TGeoCalcConfig.CreateStatic: IInterface;
+begin
+  Result :=
+    TGeoCalcConfigStatic.Create(
+      FDatumSource,
+      FDistanceAlg,
+      FAreaAlg,
+      FFixSelfIntersections,
+      FUseCache,
+      FCacheMaxEntries
+    ) as IGeoCalcConfigStatic;
+end;
+
+function TGeoCalcConfig.GetStatic: IGeoCalcConfigStatic;
+begin
+  Result := IGeoCalcConfigStatic(GetStaticInternal);
 end;
 
 end.

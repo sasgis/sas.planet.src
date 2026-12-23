@@ -71,6 +71,7 @@ uses
   i_DatumFactory,
   i_InternalPerformanceCounter,
   u_GeoFunc,
+  u_GeoCalcConfig,
   u_DatumFactory,
   u_HashFunctionCityHash,
   u_HashFunctionWithCounter,
@@ -95,7 +96,7 @@ begin
       TInternalPerformanceCounterFake.Create
     );
 
-  VDatumFactory := TDatumFactory.Create(VHashFunction);
+  VDatumFactory := TDatumFactory.Create(VHashFunction, TGeoCalcConfig.Create);
 
   FProjectionSetFactory :=
     TProjectionSetFactorySimple.Create(

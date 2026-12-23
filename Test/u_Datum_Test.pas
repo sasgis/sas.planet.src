@@ -19,7 +19,57 @@ implementation
 
 uses
   Math,
-  c_CoordConverter;
+  c_CoordConverter,
+  i_GeoCalcConfig,
+  u_BaseInterfacedObject;
+
+type
+  TGeoCalcConfigStub = class(TBaseInterfacedObject, IGeoCalcConfigStatic)
+  private
+    function GetDatumSource: TGeoCalcDatumSource;
+    function GetDistanceAlg: TGeoCalcDistanceAlg;
+    function GetAreaAlg: TGeoCalcAreaAlg;
+    function GetFixSelfIntersections: Boolean;
+    function GetUseCache: Boolean;
+    function GetCacheMaxEntries: Integer;
+  end;
+
+{ TGeoCalcConfigStub }
+
+function TGeoCalcConfigStub.GetAreaAlg: TGeoCalcAreaAlg;
+begin
+  Result := aaQGIS;
+end;
+
+function TGeoCalcConfigStub.GetCacheMaxEntries: Integer;
+begin
+  Result := 0;
+end;
+
+function TGeoCalcConfigStub.GetDatumSource: TGeoCalcDatumSource;
+begin
+  Result := dsWGS84;
+end;
+
+function TGeoCalcConfigStub.GetDistanceAlg: TGeoCalcDistanceAlg;
+begin
+  Result := daVincenty;
+end;
+
+function TGeoCalcConfigStub.GetFixSelfIntersections: Boolean;
+begin
+  Result := False;
+end;
+
+function TGeoCalcConfigStub.GetUseCache: Boolean;
+begin
+  Result := False;
+end;
+
+function MakeGeoCalcConfig: IGeoCalcConfigStatic;
+begin
+  Result := TGeoCalcConfigStub.Create;
+end;
 
 procedure TestTDatum.TestCalcDist;
 var
@@ -30,7 +80,7 @@ var
   AFinalBearing: Double;
   VDatum: IDatum;
 begin
-  VDatum := TDatum.Create(0, CGELonLatProjectionEPSG, 6378137.0000, 6356752.3142);
+  VDatum := TDatum.Create(0, CGELonLatProjectionEPSG, 6378137.0000, 6356752.3142, MakeGeoCalcConfig());
 
   AStart.Y := 53.00; // Lat
   AStart.X := 30.00; // Lon
@@ -54,7 +104,7 @@ var
   AStart: TDoublePoint;
   VDatum: IDatum;
 begin
-  VDatum := TDatum.Create(0, CGELonLatProjectionEPSG, 6378137.0000, 6356752.3142);
+  VDatum := TDatum.Create(0, CGELonLatProjectionEPSG, 6378137.0000, 6356752.3142, MakeGeoCalcConfig());
 
   AStart.Y := 53.00; // Lat
   AStart.X := 30.00; // Lon

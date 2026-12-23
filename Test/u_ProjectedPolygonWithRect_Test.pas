@@ -55,6 +55,7 @@ uses
   u_ProjectionTypeFactorySimple,
   u_GeometryProjectedFactory,
   u_InternalPerformanceCounterFake,
+  u_GeoCalcConfig,
   u_DatumFactory;
 
 { TestProjectedPolygonWithRect }
@@ -79,7 +80,7 @@ begin
       THashFunctionCityHash.Create,
       TInternalPerformanceCounterFake.Create
     );
-  VDatumFactory := TDatumFactory.Create(VHashFunction);
+  VDatumFactory := TDatumFactory.Create(VHashFunction, TGeoCalcConfig.Create);
   VProjectionTypeFactory :=
     TProjectionTypeFactorySimple.Create(
       VHashFunction,

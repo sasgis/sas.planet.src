@@ -1882,6 +1882,10 @@ object frmSettings: TfrmSettings
       Caption = 'GPS'
       ImageIndex = 4
     end
+    object tsGeoCalc: TTabSheet
+      Caption = 'Geo Calc'
+      ImageIndex = 8
+    end
     object tsWiki: TTabSheet
       Caption = 'Vector Layer'
       ImageIndex = 7

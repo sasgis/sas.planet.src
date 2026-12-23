@@ -4,6 +4,7 @@ program BenchmarkCmd;
 
 uses
   SysUtils,
+  u_GlobalDllName,
   i_BenchmarkItem in 'i_BenchmarkItem.pas',
   i_BenchmarkItemList in 'i_BenchmarkItemList.pas',
   i_BenchmarkResult in 'i_BenchmarkResult.pas',
@@ -28,6 +29,7 @@ uses
   u_BenchmarkItemIncInterlocked in 'u_BenchmarkItemIncInterlocked.pas',
   u_BenchmarkItemIncSimple in 'u_BenchmarkItemIncSimple.pas',
   u_BenchmarkItemList in 'u_BenchmarkItemList.pas',
+  u_BenchmarkItemPolygonArea in 'u_BenchmarkItemPolygonArea.pas',
   u_BenchmarkItemProjectionType in 'u_BenchmarkItemProjectionType.pas',
   u_BenchmarkItemSyncRead in 'u_BenchmarkItemSyncRead.pas',
   u_BenchmarkItemSyncWrite in 'u_BenchmarkItemSyncWrite.pas',
@@ -42,6 +44,7 @@ var
   GBenchmarkSystem: IBenchmarkSystem;
 begin
   try
+    GDllName.Init;
     GBenchmarkSystem := TBenchmarkSystem.Create(10, 0.05, True);
     GBenchmarkSystem.RunTests;
   except

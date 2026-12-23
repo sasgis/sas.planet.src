@@ -204,9 +204,12 @@
         <DCCReference Include="u_GeometryMetaSaveLoadJson_Test.pas"/>
         <DCCReference Include="u_GeometrySaveLoadWKB_Test.pas"/>
         <DCCReference Include="u_HashCacheWithQueuesAbstract_Test.pas"/>
+        <DCCReference Include="u_LocalCoordConverterFactorySimpe_Test.pas"/>
         <DCCReference Include="u_MarkCategoryListToTree_Test.pas"/>
         <DCCReference Include="u_PascalScriptUrlTemplate_Test.pas"/>
         <DCCReference Include="u_PathConfig_Test.pas"/>
+        <DCCReference Include="u_PolygonAreaCalculatorByGeographicLib_Test.pas"/>
+        <DCCReference Include="u_PolygonAreaCalculatorWithSelfIntersectionsFix_Test.pas"/>
         <DCCReference Include="u_ProjectedPolygonWithRect_Test.pas"/>
         <DCCReference Include="u_ProjectedSingleLine_Test.pas"/>
         <DCCReference Include="u_ProjectionSet_Test.pas"/>

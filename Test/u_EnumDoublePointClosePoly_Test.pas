@@ -44,7 +44,7 @@ end;
 
 procedure TestTEnumDoublePointClosePoly.NoPoints;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -55,7 +55,7 @@ end;
 
 procedure TestTEnumDoublePointClosePoly.OnePoint;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -71,7 +71,7 @@ end;
 
 procedure TestTEnumDoublePointClosePoly.SimpleIfNeedAddPoint;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -95,7 +95,7 @@ end;
 
 procedure TestTEnumDoublePointClosePoly.SimpleIfNoAddPoint;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -120,7 +120,7 @@ end;
 
 procedure TestTEnumDoublePointClosePoly.TwoPoly;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -150,7 +150,7 @@ end;
 
 procedure TestTEnumDoublePointClosePoly.WithEmtyAtEnd;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin

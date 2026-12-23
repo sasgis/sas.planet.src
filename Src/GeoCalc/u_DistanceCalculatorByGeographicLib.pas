@@ -27,12 +27,16 @@ uses
   Windows,
   GeographicLib,
   i_DistanceCalculator,
+  i_GeoCalcPerformanceCounters,
+  i_InternalPerformanceCounter,
   u_BaseInterfacedObject;
 
 type
   TDistanceCalculatorByGeographicLib = class(TBaseInterfacedObject, IDistanceCalculator)
   private
     FGeod: geod_geodesic;
+    FInverseCounter: IInternalPerformanceCounter;
+    FDirectCounter: IInternalPerformanceCounter;
   private
     { IDistanceCalculator }
     procedure ComputeFinishPosition(
@@ -47,7 +51,6 @@ type
       out AInitialBearing: Double;
       out AFinalBearing: Double
     ): Double; overload;
-
     function ComputeDistance(
       const ALat1, ALon1: Double;
       const ALat2, ALon2: Double
@@ -55,7 +58,8 @@ type
   public
     constructor Create(
       const ARadiusA: Double;
-      const ARadiusB: Double
+      const ARadiusB: Double;
+      const APerformanceCounters: IGeoCalcPerformanceCounters
     );
   end;
 
@@ -70,10 +74,15 @@ uses
 
 constructor TDistanceCalculatorByGeographicLib.Create(
   const ARadiusA: Double;
-  const ARadiusB: Double
+  const ARadiusB: Double;
+  const APerformanceCounters: IGeoCalcPerformanceCounters
 );
 begin
   inherited Create;
+
+  FInverseCounter := APerformanceCounters.DistanceGeographicLibInverse;
+  FDirectCounter := APerformanceCounters.DistanceGeographicLibDirect;
+
   if init_geodesic_dll(GDllName.Geodesic) then begin
     geod_init(@FGeod, ARadiusA, ((ARadiusA - ARadiusB) / ARadiusA));
   end;
@@ -88,10 +97,19 @@ procedure TDistanceCalculatorByGeographicLib.ComputeFinishPosition(
 var
   VAzi2: Double;
 begin
-  ALat2 := NAN;
-  ALon2 := NAN;
-  VAzi2 := NAN;
-  geod_direct(@FGeod, ALat1, ALon1, AInitialBearing, ADistance, ALat2, ALon2, VAzi2);
+  {$IFDEF DEBUG}
+  var VCounterContext := FDirectCounter.StartOperation;
+  try
+  {$ENDIF}
+
+    ALat2 := NAN; ALon2 := NAN; VAzi2 := NAN;
+    geod_direct(@FGeod, ALat1, ALon1, AInitialBearing, ADistance, ALat2, ALon2, VAzi2);
+
+  {$IFDEF DEBUG}
+  finally
+    FDirectCounter.FinishOperation(VCounterContext);
+  end;
+  {$ENDIF}
 end;
 
 function TDistanceCalculatorByGeographicLib.ComputeDistance(
@@ -100,19 +118,28 @@ function TDistanceCalculatorByGeographicLib.ComputeDistance(
   out AInitialBearing: Double;
   out AFinalBearing: Double
 ): Double;
-const
-  DEG2RAD: Double = 0.017453292519943295769236907684886;
 begin
-  geod_inverse(@FGeod, ALat1, ALon1, ALat2, ALon2, Result, AInitialBearing, AFinalBearing);
+  {$IFDEF DEBUG}
+  var VCounterContext := FInverseCounter.StartOperation;
+  try
+  {$ENDIF}
 
-  if AInitialBearing < 0 then begin
-    AInitialBearing := 2 * Pi / DEG2RAD + AInitialBearing;
-  end;
+    geod_inverse(@FGeod, ALat1, ALon1, ALat2, ALon2, Result, AInitialBearing, AFinalBearing);
 
-  AFinalBearing := AFinalBearing - Pi / DEG2RAD;
-  if AFinalBearing < 0 then begin
-    AFinalBearing := 2 * Pi / DEG2RAD + AFinalBearing;
+    if AInitialBearing < 0 then begin
+      AInitialBearing := AInitialBearing + 360;
+    end;
+
+    AFinalBearing := AFinalBearing - 180;
+    if AFinalBearing < 0 then begin
+      AFinalBearing := AFinalBearing + 360;
+    end;
+
+  {$IFDEF DEBUG}
+  finally
+    FInverseCounter.FinishOperation(VCounterContext);
   end;
+  {$ENDIF}
 end;
 
 function TDistanceCalculatorByGeographicLib.ComputeDistance(const ALat1, ALon1, ALat2, ALon2: Double): Double;
@@ -120,7 +147,16 @@ var
   VInitialBearing: Double;
   VFinalBearing: Double;
 begin
-  geod_inverse(@FGeod, ALat1, ALon1, ALat2, ALon2, Result, VInitialBearing, VFinalBearing);
+  {$IFDEF DEBUG}
+  var VCounterContext := FInverseCounter.StartOperation;
+  try
+  {$ENDIF}
+    geod_inverse(@FGeod, ALat1, ALon1, ALat2, ALon2, Result, VInitialBearing, VFinalBearing);
+  {$IFDEF DEBUG}
+  finally
+    FInverseCounter.FinishOperation(VCounterContext);
+  end;
+  {$ENDIF}
 end;
 
 end.

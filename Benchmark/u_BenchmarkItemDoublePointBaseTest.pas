@@ -33,8 +33,8 @@ type
     FGenRect: TDoubleRect;
   protected
     FCount: Integer;
-    FPoints: array of TDoublePoint;
-    FDst: array of TDoublePoint;
+    FPoints: TDoublePointDynArray;
+    FDst: TDoublePointDynArray;
   protected
     procedure SetUp; override;
   public

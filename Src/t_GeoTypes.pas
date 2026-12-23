@@ -51,6 +51,7 @@ type
 
   PDoublePointArray = ^TDoublePointArray;
   TDoublePointArray = array [0..0] of TDoublePoint;
+  TDoublePointDynArray = array of TDoublePoint;
 
   TArrayOfDouble = array [0..0] of Double;
   PArrayOfDouble = ^TArrayOfDouble;

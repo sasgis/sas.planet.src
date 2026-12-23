@@ -51,7 +51,7 @@
         <Icon_MainIcon>$(BDS)\bin\delphi_PROJECTICON.ico</Icon_MainIcon>
         <Icns_MainIcns>$(BDS)\bin\delphi_PROJECTICNS.icns</Icns_MainIcns>
         <DCC_ExeOutput>..\.bin\$(Platform)</DCC_ExeOutput>
-        <DCC_UnitSearchPath>..\Includes;..\Src\;..\Src\Basic\;..\Src\ConfigData\;..\Src\CoordConvert\;..\Src\Debug\;..\Src\GeoCalc\;..\Src\Geometry\;..\Src\Performance;..\Src\Synchronize;..\Src\System\;..\Src\HashFunction\;..\Src\CoordRepresentation\;..\Src\TileIterator\;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <DCC_UnitSearchPath>..\Includes;..\Src\;..\Src\Basic\;..\Src\ConfigData\;..\Src\CoordConvert\;..\Src\Debug\;..\Src\GeoCalc\;..\Src\Geometry\;..\Src\Performance;..\Src\Synchronize;..\Src\System\;..\Src\Vcl\;..\Src\HashFunction\;..\Src\CoordRepresentation\;..\Src\TileIterator\;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
         <DCC_DcuOutput>..\.dcu\$(Platform)\$(Config)</DCC_DcuOutput>
         <DCC_DUPLICATE_CTOR_DTOR>false</DCC_DUPLICATE_CTOR_DTOR>
     </PropertyGroup>
@@ -76,9 +76,9 @@
         <DCC_AssertionsAtRuntime>False</DCC_AssertionsAtRuntime>
         <DCC_ObjOutput>..\.dcu</DCC_ObjOutput>
         <DCC_HppOutput>..\.dcu</DCC_HppOutput>
-        <DCC_ResourcePath>..\Includes;..\Src\;..\Src\Basic\;..\Src\ConfigData\;..\Src\CoordConvert\;..\Src\Debug\;..\Src\GeoCalc\;..\Src\Geometry\;..\Src\Performance;..\Src\Synchronize;..\Src\System\;$(DCC_ResourcePath)</DCC_ResourcePath>
-        <DCC_ObjPath>..\Includes;..\Src\;..\Src\Basic\;..\Src\ConfigData\;..\Src\CoordConvert\;..\Src\Debug\;..\Src\GeoCalc\;..\Src\Geometry\;..\Src\Performance;..\Src\Synchronize;..\Src\System\;$(DCC_ObjPath)</DCC_ObjPath>
-        <DCC_IncludePath>..\Includes;..\Src\;..\Src\Basic\;..\Src\ConfigData\;..\Src\CoordConvert\;..\Src\Debug\;..\Src\GeoCalc\;..\Src\Geometry\;..\Src\Performance;..\Src\Synchronize;..\Src\System\;$(DCC_IncludePath)</DCC_IncludePath>
+        <DCC_ResourcePath>..\Includes;..\Src\;..\Src\Basic\;..\Src\ConfigData\;..\Src\CoordConvert\;..\Src\Debug\;..\Src\GeoCalc\;..\Src\Geometry\;..\Src\Performance;..\Src\Synchronize;..\Src\System\;..\Src\Vcl\;$(DCC_ResourcePath)</DCC_ResourcePath>
+        <DCC_ObjPath>..\Includes;..\Src\;..\Src\Basic\;..\Src\ConfigData\;..\Src\CoordConvert\;..\Src\Debug\;..\Src\GeoCalc\;..\Src\Geometry\;..\Src\Performance;..\Src\Synchronize;..\Src\System\;..\Src\Vcl\;$(DCC_ObjPath)</DCC_ObjPath>
+        <DCC_IncludePath>..\Includes;..\Src\;..\Src\Basic\;..\Src\ConfigData\;..\Src\CoordConvert\;..\Src\Debug\;..\Src\GeoCalc\;..\Src\Geometry\;..\Src\Performance;..\Src\Synchronize;..\Src\System\;..\Src\Vcl\;$(DCC_IncludePath)</DCC_IncludePath>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Cfg_1_Win64)'!=''">
         <AppDPIAwarenessMode>none</AppDPIAwarenessMode>
@@ -88,9 +88,9 @@
         <DCC_Define>DEBUG;$(DCC_Define)</DCC_Define>
         <DCC_ObjOutput>..\.dcu</DCC_ObjOutput>
         <DCC_HppOutput>..\.dcu</DCC_HppOutput>
-        <DCC_ResourcePath>..\Includes;..\Src\;..\Src\Basic\;..\Src\ConfigData\;..\Src\CoordConvert\;..\Src\Debug\;..\Src\GeoCalc\;..\Src\Geometry\;..\Src\Performance;..\Src\Synchronize;..\Src\System\;$(DCC_ResourcePath)</DCC_ResourcePath>
-        <DCC_ObjPath>..\Includes;..\Src\;..\Src\Basic\;..\Src\ConfigData\;..\Src\CoordConvert\;..\Src\Debug\;..\Src\GeoCalc\;..\Src\Geometry\;..\Src\Performance;..\Src\Synchronize;..\Src\System\;$(DCC_ObjPath)</DCC_ObjPath>
-        <DCC_IncludePath>..\Includes;..\Src\;..\Src\Basic\;..\Src\ConfigData\;..\Src\CoordConvert\;..\Src\Debug\;..\Src\GeoCalc\;..\Src\Geometry\;..\Src\Performance;..\Src\Synchronize;..\Src\System\;$(DCC_IncludePath)</DCC_IncludePath>
+        <DCC_ResourcePath>..\Includes;..\Src\;..\Src\Basic\;..\Src\ConfigData\;..\Src\CoordConvert\;..\Src\Debug\;..\Src\GeoCalc\;..\Src\Geometry\;..\Src\Performance;..\Src\Synchronize;..\Src\System\;..\Src\Vcl\;$(DCC_ResourcePath)</DCC_ResourcePath>
+        <DCC_ObjPath>..\Includes;..\Src\;..\Src\Basic\;..\Src\ConfigData\;..\Src\CoordConvert\;..\Src\Debug\;..\Src\GeoCalc\;..\Src\Geometry\;..\Src\Performance;..\Src\Synchronize;..\Src\System\;..\Src\Vcl\;$(DCC_ObjPath)</DCC_ObjPath>
+        <DCC_IncludePath>..\Includes;..\Src\;..\Src\Basic\;..\Src\ConfigData\;..\Src\CoordConvert\;..\Src\Debug\;..\Src\GeoCalc\;..\Src\Geometry\;..\Src\Performance;..\Src\Synchronize;..\Src\System\;..\Src\Vcl\;$(DCC_IncludePath)</DCC_IncludePath>
     </PropertyGroup>
     <ProjectExtensions>
         <Borland.Personality>Delphi.Personality.12</Borland.Personality>
@@ -174,6 +174,7 @@
         <DCCReference Include="u_BenchmarkItemIncInterlocked.pas"/>
         <DCCReference Include="u_BenchmarkItemIncSimple.pas"/>
         <DCCReference Include="u_BenchmarkItemList.pas"/>
+        <DCCReference Include="u_BenchmarkItemPolygonArea.pas"/>
         <DCCReference Include="u_BenchmarkItemProjectionType.pas"/>
         <DCCReference Include="u_BenchmarkItemSyncRead.pas"/>
         <DCCReference Include="u_BenchmarkItemSyncWrite.pas"/>
@@ -183,15 +184,15 @@
         <DCCReference Include="u_BenchmarkResultListSaverToCsv.pas"/>
         <DCCReference Include="u_BenchmarkSystem.pas"/>
         <DCCReference Include="u_BenchmarkTestRunner.pas"/>
+        <BuildConfiguration Include="Debug">
+            <Key>Cfg_2</Key>
+            <CfgParent>Base</CfgParent>
+        </BuildConfiguration>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
         <BuildConfiguration Include="Release">
             <Key>Cfg_1</Key>
-            <CfgParent>Base</CfgParent>
-        </BuildConfiguration>
-        <BuildConfiguration Include="Debug">
-            <Key>Cfg_2</Key>
             <CfgParent>Base</CfgParent>
         </BuildConfiguration>
     </ItemGroup>

@@ -97,9 +97,7 @@ implementation
 
 uses
   SysUtils,
-  Math,
-  t_GeoTypes,
-  i_EnumDoublePoint;
+  Math;
 
 { TGeoCalc }
 
@@ -122,19 +120,8 @@ end;
 
 {$REGION 'Distance'}
 function TGeoCalc.CalcSingleLineLength(const ALine: IGeometryLonLatSingleLine): Double;
-var
-  VEnum: IEnumLonLatPoint;
-  VPrevPoint: TDoublePoint;
-  VCurrPoint: TDoublePoint;
 begin
-  Result := 0;
-  VEnum := ALine.GetEnum;
-  if VEnum.Next(VPrevPoint) then begin
-    while VEnum.Next(VCurrPoint) do begin
-      Result := Result + FDatum.CalcDist(VPrevPoint, VCurrPoint);
-      VPrevPoint := VCurrPoint;
-    end;
-  end;
+  Result := FDatum.CalcDist(ALine.Points, ALine.Count);
 end;
 
 function TGeoCalc.CalcMultiLineLength(const ALine: IGeometryLonLatMultiLine): Double;
@@ -165,19 +152,8 @@ end;
 
 {$REGION 'Perimeter'}
 function TGeoCalc.CalcContourPerimeter(const AContour: IGeometryLonLatContour): Double;
-var
-  VEnum: IEnumLonLatPoint;
-  VPrevPoint: TDoublePoint;
-  VCurrPoint: TDoublePoint;
 begin
-  Result := 0;
-  VEnum := AContour.GetEnum;
-  if VEnum.Next(VPrevPoint) then begin
-    while VEnum.Next(VCurrPoint) do begin
-      Result := Result + FDatum.CalcDist(VPrevPoint, VCurrPoint);
-      VPrevPoint := VCurrPoint;
-    end;
-  end;
+  Result := FDatum.CalcPolygonPerimeter(AContour.Points, AContour.Count, AContour.Hash);
 end;
 
 function TGeoCalc.CalcSinglePolygonPerimeter(const APolygon: IGeometryLonLatSinglePolygon): Double;
@@ -229,7 +205,7 @@ begin
   if VCount < 3 then begin
     Result := 0;
   end else begin
-    Result := FDatum.CalcPolygonArea(AContour.Points, VCount, ANotifier, AOperationID);
+    Result := FDatum.CalcPolygonArea(AContour.Points, VCount, AContour.Hash, ANotifier, AOperationID);
   end;
 end;
 

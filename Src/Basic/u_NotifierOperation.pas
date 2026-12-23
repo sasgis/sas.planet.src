@@ -50,13 +50,15 @@ type
 
   TNotifierOperationFake = class(TBaseInterfacedObject, INotifierOperation)
   private
+    FIsOperationCanceled: Boolean;
+  private
     function GetCurrentOperation: Integer;
     function IsOperationCanceled(AID: Integer): Boolean;
 
     procedure AddListener(const AListener: IListener);
     procedure RemoveListener(const AListener: IListener);
   public
-    constructor Create;
+    constructor Create(const AIsOperationCanceled: Boolean = False);
   end;
 
   TNotifierOneOperation = class(TBaseInterfacedObject, INotifier, INotifierOneOperation, INotifierOneOperationInternal)
@@ -235,9 +237,10 @@ end;
 
 { TNotifierOperationFake }
 
-constructor TNotifierOperationFake.Create;
+constructor TNotifierOperationFake.Create(const AIsOperationCanceled: Boolean);
 begin
   inherited Create;
+  FIsOperationCanceled := AIsOperationCanceled;
 end;
 
 procedure TNotifierOperationFake.AddListener(const AListener: IListener);
@@ -252,7 +255,7 @@ end;
 
 function TNotifierOperationFake.IsOperationCanceled(AID: Integer): Boolean;
 begin
-  Result := False;
+  Result := FIsOperationCanceled;
 end;
 
 procedure TNotifierOperationFake.RemoveListener(const AListener: IListener);

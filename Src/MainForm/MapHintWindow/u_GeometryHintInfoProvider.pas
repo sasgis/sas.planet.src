@@ -330,11 +330,11 @@ function TGeometryHintInfoProvider.GetPolyHintInfo(
     Result := 0;
     VContour := ASingle.OuterBorder;
     if VContour.Count > 2 then begin
-      Result := FDatum.CalcPolygonArea(VContour.Points, VContour.Count);
+      Result := FDatum.CalcPolygonArea(VContour.Points, VContour.Count, VContour.Hash);
       for I := 0 to ASingle.HoleCount - 1 do begin
         VContour := ASingle.HoleBorder[I];
         if VContour.Count > 2 then begin
-          Result := Result - FDatum.CalcPolygonArea(VContour.Points, VContour.Count);
+          Result := Result - FDatum.CalcPolygonArea(VContour.Points, VContour.Count, VContour.Hash);
         end;
       end;
     end;
@@ -346,10 +346,10 @@ function TGeometryHintInfoProvider.GetPolyHintInfo(
     VContour: IGeometryLonLatContour;
   begin
     VContour := ASingle.OuterBorder;
-    Result := FDatum.CalcPolygonPerimeter(VContour.Points, VContour.Count);
+    Result := FDatum.CalcPolygonPerimeter(VContour.Points, VContour.Count, VContour.Hash);
     for I := 0 to ASingle.HoleCount - 1 do begin
       VContour := ASingle.HoleBorder[I];
-      Result := Result + FDatum.CalcPolygonPerimeter(VContour.Points, VContour.Count);
+      Result := Result + FDatum.CalcPolygonPerimeter(VContour.Points, VContour.Count, VContour.Hash);
     end;
   end;
 

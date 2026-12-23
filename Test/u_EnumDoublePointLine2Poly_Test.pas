@@ -42,6 +42,7 @@ uses
   u_ProjectionTypeFactorySimple,
   u_ProjectionTypeMercatorOnSphere,
   u_InternalPerformanceCounterFake,
+  u_GeoCalcConfig,
   u_DatumFactory,
   u_EnumDoublePointsByArray,
   u_EnumDoublePointLine2Poly;
@@ -73,7 +74,7 @@ begin
       TInternalPerformanceCounterFake.Create
     );
   FRadius := 1000;
-  VDatumFactory := TDatumFactory.Create(VHashFunction);
+  VDatumFactory := TDatumFactory.Create(VHashFunction, TGeoCalcConfig.Create);
   VProjectionTypeFactory :=
     TProjectionTypeFactorySimple.Create(
       VHashFunction,
@@ -85,8 +86,8 @@ end;
 
 procedure TestTEnumDoublePointLine2Poly.TestFivePoints;
 var
-  VSource: array of TDoublePoint;
-  VResult: array of TDoublePoint;
+  VSource: TDoublePointDynArray;
+  VResult: TDoublePointDynArray;
   i: Integer;
   VEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
@@ -119,8 +120,8 @@ end;
 
 procedure TestTEnumDoublePointLine2Poly.TestTwoPoints;
 var
-  VSource: array of TDoublePoint;
-  VResult: array of TDoublePoint;
+  VSource: TDoublePointDynArray;
+  VResult: TDoublePointDynArray;
   i: Integer;
   VEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;

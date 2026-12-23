@@ -612,7 +612,12 @@ begin
   FLastSelectionInfo := TLastSelectionInfo.Create;
   FLastSearchResult := TLastSearchResult.Create;
 
-  FDatumFactory := TDatumFactory.Create(FHashFunction);
+  FDatumFactory :=
+    TDatumFactory.Create(
+      FHashFunction,
+      FGlobalConfig.GeoCalcConfig,
+      FDebugInfoSubSystem.RootCounterList.CreateAndAddNewSubList('GeoCalc')
+    );
   FProjectionSetFactory := TProjectionSetFactorySimple.Create(FHashFunction, FDatumFactory);
   FProjectionSetList := TProjectionSetListStaticSimple.Create(FProjectionSetFactory);
   VLocalCoordConverterFactory :=

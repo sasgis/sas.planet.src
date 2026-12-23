@@ -27,6 +27,9 @@ uses
   t_Hash,
   t_GeoTypes,
   i_Datum,
+  i_GeoCalcCache,
+  i_GeoCalcConfig,
+  i_GeoCalcPerformanceCounters,
   i_NotifierOperation,
   i_EnumDoublePoint,
   i_DistanceCalculator,
@@ -42,17 +45,19 @@ type
     FRadiusB: Double;
     FAreaCalc: IPolygonAreaCalculator;
     FDistCalc: IDistanceCalculator;
+    FCache: IGeoCalcCache;
   private
     { IDatum }
     function GetHash: THashValue;
-    function GetEPSG: Integer; stdcall;
-    function GetSpheroidRadiusA: Double; stdcall;
-    function GetSpheroidRadiusB: Double; stdcall;
-    function IsSameDatum(const ADatum: IDatum): Boolean; stdcall;
+    function GetEPSG: Integer;
+    function GetSpheroidRadiusA: Double;
+    function GetSpheroidRadiusB: Double;
+    function IsSameDatum(const ADatum: IDatum): Boolean;
 
     function CalcPolygonArea(
       const APoints: PDoublePointArray;
       const ACount: Integer;
+      const AHash: THashValue = 0;
       const ANotifier: INotifierOperation = nil;
       const AOperationID: Integer = 0
     ): Double;
@@ -60,6 +65,7 @@ type
     function CalcPolygonPerimeter(
       const APoints: PDoublePointArray;
       const ACount: Integer;
+      const AHash: THashValue = 0;
       const ANotifier: INotifierOperation = nil;
       const AOperationID: Integer = 0
     ): Double;
@@ -104,56 +110,114 @@ type
       const AHash: THashValue;
       const AEPSG: Integer;
       const ARadiusA: Double;
-      const ARadiusB: Double
-    ); overload;
-
-    constructor Create(
-      const AHash: THashValue;
-      const AEPSG: Integer;
-      const ARadiusA: Double
-    ); overload;
+      const ARadiusB: Double;
+      const AGeoCalcConfig: IGeoCalcConfigStatic;
+      const APerformanceCounters: IGeoCalcPerformanceCounters = nil
+    );
   end;
 
 implementation
 
 uses
+  Windows,
   Math,
+  SysUtils,
   i_DoublePointsAggregator,
   u_DoublePointsAggregator,
   u_PolygonAreaCalculator,
+  u_PolygonAreaCalculatorByGeographicLib,
+  u_PolygonAreaCalculatorWithSelfIntersectionsFix,
+  u_GeoCalcCache,
+  u_GeoCalcPerformanceCounters,
   u_DistanceCalculatorByGeographicLib,
   u_DistanceCalculatorByVincentyAlgorithm,
-  u_EnumDoublePointsByArray;
+  u_EnumDoublePointsByArray,
+  u_Dialogs;
+
+resourcestring
+  rsGeographicLibFallbackWarningMsg =
+    'Failed to load the GeographicLib library!' + #13#10 +
+    'The built-in algorithms will be used instead.' + #13#10 + #13#10 +
+    '%s';
+
+var
+  GGeographicLibFallbackWarningShown: Integer = 0;
+
+procedure ShowGeographicLibFallbackWarningOnce(const AMsg: string);
+begin
+  if not IsConsole and (InterlockedExchange(GGeographicLibFallbackWarningShown, 1) = 0) then begin
+    ShowWarningMessageSync(Format(rsGeographicLibFallbackWarningMsg, [AMsg]));
+  end;
+end;
 
 { TDatum }
 
 constructor TDatum.Create(
   const AHash: THashValue;
   const AEPSG: Integer;
-  const ARadiusA, ARadiusB: Double
+  const ARadiusA, ARadiusB: Double;
+  const AGeoCalcConfig: IGeoCalcConfigStatic;
+  const APerformanceCounters: IGeoCalcPerformanceCounters
 );
 begin
+  Assert(AGeoCalcConfig <> nil);
+
   inherited Create;
+
   FHash := AHash;
   FEPSG := AEPSG;
   FRadiusA := ARadiusA;
   FRadiusB := ARadiusB;
 
-  FAreaCalc := TPolygonAreaCalculator.Create(FRadiusA, FRadiusB);
-  try
-    FDistCalc := TDistanceCalculatorByGeographicLib.Create(FRadiusA, FRadiusB);
-  except
-    FDistCalc := TDistanceCalculatorByVincentyAlgorithm.Create(FRadiusA, FRadiusB);
-  end;
-end;
+  FDistCalc := nil;
+  FAreaCalc := nil;
 
-constructor TDatum.Create(
-  const AHash: THashValue;
-  const AEPSG: Integer;
-  const ARadiusA: Double
-);
-begin
-  Create(AHash, AEPSG, ARadiusA, ARadiusA);
+  var VCounters := APerformanceCounters;
+  if VCounters = nil then begin
+    VCounters := TGeoCalcPerformanceCountersFake.Create;
+  end;
+
+  // Distance Calculator
+  if AGeoCalcConfig.DistanceAlg = daGeographicLib then begin
+    try
+      FDistCalc := TDistanceCalculatorByGeographicLib.Create(FRadiusA, FRadiusB, VCounters);
+    except
+      on E: Exception do begin
+        FDistCalc := nil;
+        ShowGeographicLibFallbackWarningOnce(E.Message);
+      end;
+    end;
+  end;
+  if FDistCalc = nil then begin
+    FDistCalc := TDistanceCalculatorByVincentyAlgorithm.Create(FRadiusA, FRadiusB, VCounters);
+  end;
+
+  // Area Calculator
+  if AGeoCalcConfig.AreaAlg = aaGeographicLib then begin
+    try
+      FAreaCalc := TPolygonAreaCalculatorByGeographicLib.Create(FRadiusA, FRadiusB, VCounters);
+    except
+      on E: Exception do begin
+        FAreaCalc := nil;
+        ShowGeographicLibFallbackWarningOnce(E.Message);
+      end;
+    end;
+  end;
+  if FAreaCalc = nil then begin
+    FAreaCalc := TPolygonAreaCalculator.Create(FRadiusA, FRadiusB, VCounters);
+  end;
+
+  // Area Calculator self-intersections fix decorator
+  if AGeoCalcConfig.FixSelfIntersections then begin
+    FAreaCalc := TPolygonAreaCalculatorWithSelfIntersectionsFix.Create(FAreaCalc, VCounters);
+  end;
+
+  // Area and perimeter results cache
+  var VCacheMaxEntries := 0;
+  if AGeoCalcConfig.UseCache then begin
+    VCacheMaxEntries := AGeoCalcConfig.CacheMaxEntries;
+  end;
+  FCache := TGeoCalcCache.Create(VCacheMaxEntries, VCounters);
 end;
 
 function TDatum.GetEPSG: Integer;
@@ -196,23 +260,37 @@ end;
 function TDatum.CalcPolygonArea(
   const APoints: PDoublePointArray;
   const ACount: Integer;
+  const AHash: THashValue;
   const ANotifier: INotifierOperation;
   const AOperationID: Integer
 ): Double;
+var
+  VKey: THashValue;
 begin
-  Result := FAreaCalc.ComputePolygonArea(APoints, ACount, ANotifier, AOperationID);
+  VKey := FCache.CalcKey(APoints, ACount, AHash);
+  if not FCache.TryGetArea(VKey, Result) then begin
+    Result := FAreaCalc.ComputePolygonArea(APoints, ACount, ANotifier, AOperationID);
+    FCache.AddArea(VKey, Result);
+  end;
 end;
 
 function TDatum.CalcPolygonPerimeter(
   const APoints: PDoublePointArray;
   const ACount: Integer;
+  const AHash: THashValue;
   const ANotifier: INotifierOperation;
   const AOperationID: Integer
 ): Double;
+var
+  VKey: THashValue;
 begin
-  Result := CalcDist(APoints, ACount, ANotifier, AOperationID);
-  if not IsNan(Result) and (ACount > 2) then begin
-    Result := Result + CalcDist(APoints[ACount-1], APoints[0]);
+  VKey := FCache.CalcKey(APoints, ACount, AHash);
+  if not FCache.TryGetPerimeter(VKey, Result) then begin
+    Result := CalcDist(APoints, ACount, ANotifier, AOperationID);
+    if not IsNan(Result) and (ACount > 2) then begin
+      Result := Result + CalcDist(APoints[ACount-1], APoints[0]);
+    end;
+    FCache.AddPerimeter(VKey, Result);
   end;
 end;
 
@@ -260,7 +338,7 @@ begin
         APoints[I].Y,
         APoints[I].X
       );
-    if (ANotifier <> nil) and (I mod 1024 = 0) then begin
+    if (ANotifier <> nil) and (I mod 1024 = 1023) then begin
       if ANotifier.IsOperationCanceled(AOperationID) then begin
         Result := NaN;
         Exit;

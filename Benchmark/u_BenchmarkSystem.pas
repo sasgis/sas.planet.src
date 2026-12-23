@@ -49,6 +49,7 @@ type
     procedure AddDoublePoint(const AList: IInterfaceListSimple);
     procedure AddBasic(const AList: IInterfaceListSimple);
     procedure AddCalcTileInPolygon(const AList: IInterfaceListSimple);
+    procedure AddPolygonArea(const AList: IInterfaceListSimple);
   private
     procedure InitTestRunner;
     procedure InitTestList;
@@ -66,15 +67,19 @@ implementation
 
 uses
   Classes,
+  Math,
   SysUtils,
   GR32,
   t_GeoTypes,
+  t_Hash,
   c_CoordConverter,
   i_Timer,
   i_HashFunctionImpl,
   i_BinaryData,
   i_ReadWriteSyncFactory,
   i_Datum,
+  i_PolygonAreaCalculator,
+  i_GeoCalcPerformanceCounters,
   i_ProjectionType,
   i_ProjectionTypeFactory,
   i_DatumFactory,
@@ -93,6 +98,8 @@ uses
   u_HashFunctionWithCounter,
   u_Datum,
   u_DatumFactory,
+  i_GeoCalcConfig,
+  u_GeoCalcConfig,
   u_GeometryProjectedFactory,
   u_InternalPerformanceCounterFake,
   u_ProjectionTypeMercatorOnSphere,
@@ -125,6 +132,11 @@ uses
   u_BenchmarkItemCalcTilesInPolygon,
   u_BenchmarkItemDoublePointIncrement,
   u_BenchmarkItemDoublePointIncrementWithEmpty,
+  u_BenchmarkItemPolygonArea,
+  u_PolygonAreaCalculator,
+  u_PolygonAreaCalculatorByGeographicLib,
+  u_PolygonAreaCalculatorWithSelfIntersectionsFix,
+  u_GeoCalcPerformanceCounters,
   u_BenchmarkResultListSaverToCsv,
   u_BenchmarkTestRunner;
 
@@ -207,7 +219,7 @@ begin
       THashFunctionCityHash.Create,
       TInternalPerformanceCounterFake.Create
     );
-  VDatumFactory := TDatumFactory.Create(VHashFunction);
+  VDatumFactory := TDatumFactory.Create(VHashFunction, TGeoCalcConfig.Create);
   VProjectionTypeFactory :=
     TProjectionTypeFactorySimple.Create(
       VHashFunction,
@@ -255,6 +267,190 @@ begin
   AList.Add(VItem);
 end;
 
+var
+  // polygon area benchmark fixtures (the referenced benchmark items keep raw
+  // pointers to these arrays, so they must live as long as the process)
+  GPolygonAreaCircle360: TDoublePointDynArray;
+  GPolygonAreaCircle10000: TDoublePointDynArray;
+  GPolygonAreaSelfIntersecting: TDoublePointDynArray;
+
+procedure TBenchmarkSystem.AddPolygonArea(const AList: IInterfaceListSimple);
+const
+  CCircle360Count = 360;
+  CCircle10000Count = 10000;
+  CSelfIntersectingLoopCount = 5000;
+  CWGS84RadiusA: Double = 6378137;
+  CWGS84RadiusB: Double = 6378137 * (1 - 1 / 298.257223563);
+  // ~100 km circles at latitude 45 (degrees)
+  CLonRadiusDeg: Double = 1.27;
+  CLatRadiusDeg: Double = 0.90;
+
+  function MakeCirclePoints(
+    const ACenterLon, ACenterLat: Double;
+    const APointsCount: Integer
+  ): TDoublePointDynArray;
+  var
+    I: Integer;
+    VAngle: Double;
+  begin
+    SetLength(Result, APointsCount);
+    for I := 0 to APointsCount - 1 do begin
+      VAngle := 2 * Pi * I / APointsCount;
+      Result[I] := DoublePoint(
+        ACenterLon + CLonRadiusDeg * cos(VAngle),
+        ACenterLat + CLatRadiusDeg * sin(VAngle)
+      );
+    end;
+  end;
+
+  function MakeCachedDatum(const AAreaAlg: TGeoCalcAreaAlg): IDatum;
+  var
+    VConfig: IGeoCalcConfig;
+  begin
+    VConfig := TGeoCalcConfig.Create;
+    VConfig.AreaAlg := AAreaAlg;
+    VConfig.UseCache := True;
+    Result := TDatum.Create(0, 0, CWGS84RadiusA, CWGS84RadiusB, VConfig.GetStatic);
+  end;
+
+var
+  I: Integer;
+  VItem: IBenchmarkItem;
+  VCounters: IGeoCalcPerformanceCounters;
+  VQgisCalc: IPolygonAreaCalculator;
+  VGeolibCalc: IPolygonAreaCalculator;
+  VQgisCalcFixed: IPolygonAreaCalculator;
+  VGeolibCalcFixed: IPolygonAreaCalculator;
+  VQgisDatumCached: IDatum;
+  VGeolibDatumCached: IDatum;
+  VHashFunction: IHashFunctionImpl;
+  VHash360, VHash10000: THashValue;
+  VLoop: TDoublePointDynArray;
+begin
+  GPolygonAreaCircle360 := MakeCirclePoints(45, 45, CCircle360Count);
+  GPolygonAreaCircle10000 := MakeCirclePoints(45, 45, CCircle10000Count);
+
+  // two strongly overlapping loops with the same direction (self-intersecting polygon)
+  VLoop := MakeCirclePoints(45, 45, CSelfIntersectingLoopCount);
+  SetLength(GPolygonAreaSelfIntersecting, 2 * CSelfIntersectingLoopCount);
+  for I := 0 to CSelfIntersectingLoopCount - 1 do begin
+    GPolygonAreaSelfIntersecting[I] := VLoop[I];
+  end;
+  VLoop := MakeCirclePoints(45.5, 45.5, CSelfIntersectingLoopCount);
+  for I := 0 to CSelfIntersectingLoopCount - 1 do begin
+    GPolygonAreaSelfIntersecting[CSelfIntersectingLoopCount + I] := VLoop[I];
+  end;
+
+  // fake counters: the benchmark measures the calculators, not the counters
+  VCounters := TGeoCalcPerformanceCountersFake.Create;
+  VQgisCalc := TPolygonAreaCalculator.Create(CWGS84RadiusA, CWGS84RadiusB, VCounters);
+  VGeolibCalc := TPolygonAreaCalculatorByGeographicLib.Create(CWGS84RadiusA, CWGS84RadiusB, VCounters);
+  VQgisCalcFixed := TPolygonAreaCalculatorWithSelfIntersectionsFix.Create(VQgisCalc, VCounters);
+  VGeolibCalcFixed := TPolygonAreaCalculatorWithSelfIntersectionsFix.Create(VGeolibCalc, VCounters);
+
+  VItem := TBenchmarkItemPolygonArea.Create('PolygonArea QGIS 360pts',
+    VQgisCalc, @GPolygonAreaCircle360[0], CCircle360Count);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemPolygonArea.Create('PolygonArea GeographicLib 360pts',
+    VGeolibCalc, @GPolygonAreaCircle360[0], CCircle360Count);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemPolygonArea.Create('PolygonArea QGIS+FixSelfIntersections 360pts',
+    VQgisCalcFixed, @GPolygonAreaCircle360[0], CCircle360Count);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemPolygonArea.Create('PolygonArea GeographicLib+FixSelfIntersections 360pts',
+    VGeolibCalcFixed, @GPolygonAreaCircle360[0], CCircle360Count);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemPolygonArea.Create('PolygonArea QGIS 10000pts',
+    VQgisCalc, @GPolygonAreaCircle10000[0], CCircle10000Count);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemPolygonArea.Create('PolygonArea GeographicLib 10000pts',
+    VGeolibCalc, @GPolygonAreaCircle10000[0], CCircle10000Count);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemPolygonArea.Create('PolygonArea QGIS+FixSelfIntersections 10000pts',
+    VQgisCalcFixed, @GPolygonAreaCircle10000[0], CCircle10000Count);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemPolygonArea.Create('PolygonArea GeographicLib+FixSelfIntersections 10000pts',
+    VGeolibCalcFixed, @GPolygonAreaCircle10000[0], CCircle10000Count);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemPolygonArea.Create('PolygonArea QGIS SelfIntersecting 10000pts',
+    VQgisCalc, @GPolygonAreaSelfIntersecting[0], 2 * CSelfIntersectingLoopCount);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemPolygonArea.Create('PolygonArea GeographicLib SelfIntersecting 10000pts',
+    VGeolibCalc, @GPolygonAreaSelfIntersecting[0], 2 * CSelfIntersectingLoopCount);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemPolygonArea.Create('PolygonArea QGIS+FixSelfIntersections SelfIntersecting 10000pts',
+    VQgisCalcFixed, @GPolygonAreaSelfIntersecting[0], 2 * CSelfIntersectingLoopCount);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemPolygonArea.Create('PolygonArea GeographicLib+FixSelfIntersections SelfIntersecting 10000pts',
+    VGeolibCalcFixed, @GPolygonAreaSelfIntersecting[0], 2 * CSelfIntersectingLoopCount);
+  AList.Add(VItem);
+
+  // one-shot geod_polygonarea DLL call (compare with the addpoint loop items)
+  VItem := TBenchmarkItemGeographicLibPolygonAreaOneShot.Create(
+    'PolygonArea GeographicLib OneShot 360pts',
+    CWGS84RadiusA, CWGS84RadiusB, @GPolygonAreaCircle360[0], CCircle360Count);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemGeographicLibPolygonAreaOneShot.Create(
+    'PolygonArea GeographicLib OneShot 10000pts',
+    CWGS84RadiusA, CWGS84RadiusB, @GPolygonAreaCircle10000[0], CCircle10000Count);
+  AList.Add(VItem);
+
+  // the results cache of the datum: every measured run is a cache hit, so
+  // these items show the hash+lookup cost
+  VQgisDatumCached := MakeCachedDatum(aaQGIS);
+  VGeolibDatumCached := MakeCachedDatum(aaGeographicLib);
+
+  VItem := TBenchmarkItemDatumPolygonArea.Create('PolygonArea QGIS+Cache 360pts',
+    VQgisDatumCached, @GPolygonAreaCircle360[0], CCircle360Count);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemDatumPolygonArea.Create('PolygonArea GeographicLib+Cache 360pts',
+    VGeolibDatumCached, @GPolygonAreaCircle360[0], CCircle360Count);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemDatumPolygonArea.Create('PolygonArea QGIS+Cache 10000pts',
+    VQgisDatumCached, @GPolygonAreaCircle10000[0], CCircle10000Count);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemDatumPolygonArea.Create('PolygonArea GeographicLib+Cache 10000pts',
+    VGeolibDatumCached, @GPolygonAreaCircle10000[0], CCircle10000Count);
+  AList.Add(VItem);
+
+  // the same hits with the content hash supplied by the caller (the way
+  // TGeoCalc passes the hash of a geometry): no hashing at all
+  VHashFunction := THashFunctionCityHash.Create;
+  VHash360 := VHashFunction.CalcHash(@GPolygonAreaCircle360[0], CCircle360Count * SizeOf(TDoublePoint));
+  VHash10000 := VHashFunction.CalcHash(@GPolygonAreaCircle10000[0], CCircle10000Count * SizeOf(TDoublePoint));
+
+  VItem := TBenchmarkItemDatumPolygonArea.Create('PolygonArea QGIS+Cache+KnownHash 360pts',
+    VQgisDatumCached, @GPolygonAreaCircle360[0], CCircle360Count, VHash360);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemDatumPolygonArea.Create('PolygonArea GeographicLib+Cache+KnownHash 360pts',
+    VGeolibDatumCached, @GPolygonAreaCircle360[0], CCircle360Count, VHash360);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemDatumPolygonArea.Create('PolygonArea QGIS+Cache+KnownHash 10000pts',
+    VQgisDatumCached, @GPolygonAreaCircle10000[0], CCircle10000Count, VHash10000);
+  AList.Add(VItem);
+
+  VItem := TBenchmarkItemDatumPolygonArea.Create('PolygonArea GeographicLib+Cache+KnownHash 10000pts',
+    VGeolibDatumCached, @GPolygonAreaCircle10000[0], CCircle10000Count, VHash10000);
+  AList.Add(VItem);
+end;
+
 procedure TBenchmarkSystem.AddDoublePoint(const AList: IInterfaceListSimple);
 var
   VItem: IBenchmarkItem;
@@ -281,7 +477,7 @@ var
   VDatum: IDatum;
   VProjectionType: IProjectionType;
 begin
-  VDatum := TDatum.Create(0, 0, 6378137);
+  VDatum := TDatum.Create(0, 0, 6378137, 6378137, (TGeoCalcConfig.Create as IGeoCalcConfig).GetStatic);
   VProjectionType := TProjectionTypeMercatorOnSphere.Create(0, VDatum, 0);
 
   VItem := TBenchmarkItemProjectionTypeForvard.Create('MercatorOnSphere', VProjectionType);
@@ -290,7 +486,7 @@ begin
   VItem := TBenchmarkItemProjectionTypeBackvard.Create('MercatorOnSphere', VProjectionType);
   AList.Add(VItem);
 
-  VDatum := TDatum.Create(0, 0, 6378137, 6356752);
+  VDatum := TDatum.Create(0, 0, 6378137, 6356752, (TGeoCalcConfig.Create as IGeoCalcConfig).GetStatic);
   VProjectionType := TProjectionTypeMercatorOnEllipsoid.Create(0, VDatum, 0);
 
   VItem := TBenchmarkItemProjectionTypeForvard.Create('MercatorOnEllipsoid', VProjectionType);
@@ -299,7 +495,7 @@ begin
   VItem := TBenchmarkItemProjectionTypeBackvard.Create('MercatorOnEllipsoid', VProjectionType);
   AList.Add(VItem);
 
-  VDatum := TDatum.Create(0, 0, 6378137, 6356752);
+  VDatum := TDatum.Create(0, 0, 6378137, 6356752, (TGeoCalcConfig.Create as IGeoCalcConfig).GetStatic);
   VProjectionType := TProjectionTypeGeographic.Create(0, VDatum, 0);
 
   VItem := TBenchmarkItemProjectionTypeForvard.Create('SimpleLonLat', VProjectionType);
@@ -472,6 +668,7 @@ begin
   AddProjectionType(VList);
   AddDoublePoint(VList);
   AddCalcTileInPolygon(VList);
+  AddPolygonArea(VList);
 
   FBaseTestList := TBenchmarkItemList.Create(VList.MakeStaticAndClear);
 end;

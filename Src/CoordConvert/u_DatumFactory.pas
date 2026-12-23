@@ -26,13 +26,18 @@ interface
 uses
   i_Datum,
   i_DatumFactory,
+  i_GeoCalcConfig,
+  i_GeoCalcPerformanceCounters,
   i_HashFunction,
+  i_InternalPerformanceCounter,
   u_BaseInterfacedObject;
 
 type
   TDatumFactory = class(TBaseInterfacedObject, IDatumFactory)
   private
     FHashFunction: IHashFunction;
+    FGeoCalcConfig: IGeoCalcConfigStatic;
+    FPerformanceCounters: IGeoCalcPerformanceCounters;
     FDatumGoogle: IDatum;
     FDatumWGS84: IDatum;
     FDatum53004: IDatum;
@@ -41,7 +46,9 @@ type
     function GetByRadius(const ARadiusA, ARadiusB: Double): IDatum;
   public
     constructor Create(
-      const AHashFunction: IHashFunction
+      const AHashFunction: IHashFunction;
+      const AGeoCalcConfig: IGeoCalcConfig;
+      const APerfCounterList: IInternalPerformanceCounterList = nil
     );
   end;
 
@@ -50,12 +57,15 @@ implementation
 uses
   t_Hash,
   c_CoordConverter,
-  u_Datum;
+  u_Datum,
+  u_GeoCalcPerformanceCounters;
 
 { TDatumFactory }
 
 constructor TDatumFactory.Create(
-  const AHashFunction: IHashFunction
+  const AHashFunction: IHashFunction;
+  const AGeoCalcConfig: IGeoCalcConfig;
+  const APerfCounterList: IInternalPerformanceCounterList
 );
 var
   VRadiusA: Double;
@@ -63,25 +73,31 @@ var
   VHash: THashValue;
 begin
   inherited Create;
+
   FHashFunction := AHashFunction;
+  FGeoCalcConfig := AGeoCalcConfig.GetStatic;
+
+  if APerfCounterList <> nil then begin
+    FPerformanceCounters := TGeoCalcPerformanceCounters.Create(APerfCounterList);
+  end;
 
   VRadiusA := 6378137.0;
   VRadiusB := VRadiusA;
   VHash := FHashFunction.CalcHashByDouble(VRadiusA);
   FHashFunction.UpdateHashByDouble(VHash, VRadiusB);
-  FDatumGoogle := TDatum.Create(VHash, CGoogleDatumEPSG, VRadiusA, VRadiusA);
+  FDatumGoogle := TDatum.Create(VHash, CGoogleDatumEPSG, VRadiusA, VRadiusA, FGeoCalcConfig, FPerformanceCounters);
 
   VRadiusA := 6378137.0;
   VRadiusB := 6356752.3142;
   VHash := FHashFunction.CalcHashByDouble(VRadiusA);
   FHashFunction.UpdateHashByDouble(VHash, VRadiusB);
-  FDatumWGS84 := TDatum.Create(VHash, CWGS84DatumEPSG, VRadiusA, VRadiusB);
+  FDatumWGS84 := TDatum.Create(VHash, CWGS84DatumEPSG, VRadiusA, VRadiusB, FGeoCalcConfig, FPerformanceCounters);
 
   VRadiusA := 6371000;
   VRadiusB := VRadiusA;
   VHash := FHashFunction.CalcHashByDouble(VRadiusA);
   FHashFunction.UpdateHashByDouble(VHash, VRadiusB);
-  FDatum53004 := TDatum.Create(VHash, 53004, VRadiusA, VRadiusA);
+  FDatum53004 := TDatum.Create(VHash, 53004, VRadiusA, VRadiusA, FGeoCalcConfig, FPerformanceCounters);
 end;
 
 function TDatumFactory.GetByCode(ADatumEPSG: Integer): IDatum;
@@ -107,19 +123,21 @@ var
   VEPSG: Integer;
   VHash: THashValue;
 begin
-  VEPSG := 0;
   if (Abs(ARadiusA - 6378137) < 1) and (Abs(ARadiusB - 6378137) < 1) then begin
     VEPSG := CGoogleDatumEPSG;
-  end;
+  end else
   if (Abs(ARadiusA - 6378137) < 1) and (Abs(ARadiusB - 6356752) < 1) then begin
     VEPSG := CWGS84DatumEPSG;
+  end else begin
+    VEPSG := 0;
   end;
+
   if VEPSG > 0 then begin
     Result := GetByCode(VEPSG);
   end else begin
     VHash := FHashFunction.CalcHashByDouble(ARadiusA);
     FHashFunction.UpdateHashByDouble(VHash, ARadiusB);
-    Result := TDatum.Create(VHash, 0, ARadiusA, ARadiusB);
+    Result := TDatum.Create(VHash, 0, ARadiusA, ARadiusB, FGeoCalcConfig, FPerformanceCounters);
   end;
 end;
 

@@ -35,20 +35,22 @@ type
     function GetHash: THashValue;
     property Hash: THashValue read GetHash;
 
-    // Возвращает код EPSG для этого датума. Для нестандартных проекций и сфероидов будет возвращать 0
-    function GetEPSG: integer; stdcall;
+    // Returns the EPSG code of this datum
+    // (0 for non-standard projections and spheroids)
+    function GetEPSG: integer;
     property EPSG: Integer read GetEPSG;
 
-    // Возвращает радиус сфероида.
-    function GetSpheroidRadiusA: Double; stdcall;
-    function GetSpheroidRadiusB: Double; stdcall;
+    // Returns the radius of the spheroid
+    function GetSpheroidRadiusA: Double;
+    function GetSpheroidRadiusB: Double;
 
-    // Возвращает является ли другой конвертер эквивалентным текущему
-    function IsSameDatum(const ADatum: IDatum): Boolean; stdcall;
+    // Returns whether the other converter is equivalent to this one
+    function IsSameDatum(const ADatum: IDatum): Boolean;
 
     function CalcPolygonArea(
       const APoints: PDoublePointArray;
       const ACount: Integer;
+      const AHash: THashValue = 0; // hash of the points, 0 = unknown
       const ANotifier: INotifierOperation = nil;
       const AOperationID: Integer = 0
     ): Double;
@@ -56,12 +58,13 @@ type
     function CalcPolygonPerimeter(
       const APoints: PDoublePointArray;
       const ACount: Integer;
+      const AHash: THashValue = 0; // hash of the points, 0 = unknown
       const ANotifier: INotifierOperation = nil;
       const AOperationID: Integer = 0
     ): Double;
 
-    // Возвращает кратчайшее (вдоль геодезической линии) расстояние между двумя
-    // заданными точками (в метрах).
+    // Returns the shortest distance (along the geodesic line) between the two
+    // given points, in meters
     function CalcDist(
       const AStart: TDoublePoint;
       const AFinish: TDoublePoint
@@ -74,9 +77,8 @@ type
       const AOperationID: Integer = 0
     ): Double; overload;
 
-    // Решает так называемую вторую (обратную) геодезическую задачу: построить
-    // кратчайший маршрут между двумя точками на картографируемой поверхности и
-    // определелить расстояние и направление движения.
+    // Solves the second (inverse) geodetic problem: the shortest route between
+    // two points on the mapped surface, its length and the direction of travel
     function CalcDist(
       const AStart: TDoublePoint;
       const AFinish: TDoublePoint;
@@ -84,22 +86,21 @@ type
       out AFinalBearing: Double
     ): Double; overload;
 
-    // Решает так называемую первую (прямую) геодезическую задачу: где мы
-    // окажемся, если выйдем из указанной точки в указанном направлении и
-    // продём, не сворачивая, указанное расстояние.
+    // Solves the first (direct) geodetic problem: where one ends up after
+    // walking the given distance in the given direction from the given point
     function CalcFinishPosition(
       const AStart: TDoublePoint;
       const AInitialBearing: Double;
       const ADistance: Double
     ): TDoublePoint;
 
-    // Вычисляет координаты середины отрезка между заданными точками
+    // Calculates the midpoint of the segment between the two given points
     function CalcMiddlePoint(
       const AStart: TDoublePoint;
       const AFinish: TDoublePoint
     ): TDoublePoint;
 
-    // Генерирует промежуточные точки вдоль геодезической линии
+    // Generates intermediate points along the geodesic line
     function GetLinePoints(
       const AStart: TDoublePoint;
       const AFinish: TDoublePoint;

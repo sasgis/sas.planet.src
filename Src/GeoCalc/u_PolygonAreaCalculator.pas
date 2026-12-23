@@ -23,9 +23,13 @@ unit u_PolygonAreaCalculator;
 
 interface
 
+{.$DEFINE ENABLE_COORD_RANGE_CHECK}
+
 uses
   t_GeoTypes,
   i_NotifierOperation,
+  i_GeoCalcPerformanceCounters,
+  i_InternalPerformanceCounter,
   i_PolygonAreaCalculator,
   u_BaseInterfacedObject;
 
@@ -38,9 +42,10 @@ type
     mSemiMajor: Double;
     mSemiMinor: Double;
     FIsEllipsoid: Boolean;
+    FComputeCounter: IInternalPerformanceCounter;
 
-    function GetQ(const X: Double): Double;
-    function GetQbar(const X: Double): Double;
+    function GetQ(const X: Double): Double; inline;
+    function GetQbar(const X: Double): Double; inline;
     procedure ComputeAreaInit;
     function ComputePolygonFlatArea(
       const APoints: PDoublePointArray;
@@ -57,48 +62,52 @@ type
       const AOperationID: Integer = 0
     ): Double;
   public
-    constructor Create; overload;
+    constructor Create(
+      const APerformanceCounters: IGeoCalcPerformanceCounters
+    ); overload;
     constructor Create(
       const ARadiusA: Double;
-      const ARadiusB: Double
+      const ARadiusB: Double;
+      const APerformanceCounters: IGeoCalcPerformanceCounters
     ); overload;
   end;
 
 implementation
 
 // The algorithm taken from the QGIS project:
-// https://github.com/qgis/QGIS/blob/master/src/core/qgsdistancearea.cpp
+// https://github.com/qgis/QGIS/blob/release-3_18/src/core/qgsdistancearea.cpp#L944-L1130
 
 uses
   Math;
 
-const
-  DEG2RAD: Double = Pi / 180;
-
 { TPolygonAreaCalculator }
 
-constructor TPolygonAreaCalculator.Create;
+constructor TPolygonAreaCalculator.Create(
+  const APerformanceCounters: IGeoCalcPerformanceCounters
+);
 begin
   inherited Create;
   FIsEllipsoid := False;
   mSemiMajor := 0;
   mSemiMinor := 0;
+  FComputeCounter := APerformanceCounters.AreaQgis;
 end;
 
 constructor TPolygonAreaCalculator.Create(
   const ARadiusA: Double;
-  const ARadiusB: Double
+  const ARadiusB: Double;
+  const APerformanceCounters: IGeoCalcPerformanceCounters
 );
 begin
   inherited Create;
   FIsEllipsoid := True;
   mSemiMajor := ARadiusA;
   mSemiMinor := ARadiusB;
+  FComputeCounter := APerformanceCounters.AreaQgis;
   ComputeAreaInit;
 end;
 
 // stuff for measuring areas - copied from GRASS
-// don't know how does it work, but it's working .)
 // see G_begin_ellipsoid_polygon_area() in area_poly1.c
 
 function TPolygonAreaCalculator.GetQ(const X: Double): Double;
@@ -153,121 +162,146 @@ end;
 function TPolygonAreaCalculator.ComputePolygonArea(
   const APoints: PDoublePointArray;
   const ACount: Integer;
-  const ANotifier: INotifierOperation = nil;
-  const AOperationID: Integer = 0
+  const ANotifier: INotifierOperation;
+  const AOperationID: Integer
 ): Double;
 const
+  // GRASS comment: threshold for dy, should be between 1e-4 and 1e-7
+  // See relevant discussion at https://trac.osgeo.org/grass/ticket/3369
   cThresh: Double = 1e-6;
 var
   x1, y1, x2, y2, dx, dy: Double;
   Qbar1, Qbar2: Double;
   area: Double;
   n, i: Integer;
-  VCount: Integer;
-  VDoAbortCheck: Boolean;
 begin
-  if ACount = 0 then begin
-    Result := 0;
-    Exit;
-  end;
+  {$IFDEF DEBUG}
+  var VCounterContext := FComputeCounter.StartOperation;
+  try
+  {$ENDIF}
 
-  if not FIsEllipsoid then begin
-    Result := ComputePolygonFlatArea(APoints, ACount, ANotifier, AOperationID);
-    Exit;
-  end;
-
-  VCount := 0;
-  VDoAbortCheck := Assigned(ANotifier);
-
-  n := ACount;
-
-  x2 := DEG2RAD * APoints[n - 1].x;
-  y2 := DEG2RAD * APoints[n - 1].y;
-  Qbar2 := GetQbar(y2);
-
-  area := 0;
-
-  for i := 0 to n - 1 do begin
-    x1 := x2;
-    y1 := y2;
-    Qbar1 := Qbar2;
-
-    x2 := DEG2RAD * APoints[i].x;
-    y2 := DEG2RAD * APoints[i].y;
-    Qbar2 := GetQbar(y2);
-
-    if x1 > x2 then begin
-      while x1 - x2 > Pi do begin
-        x2 := x2 + m_TwoPI;
-      end;
-    end else if x2 > x1 then begin
-      while x2 - x1 > Pi do begin
-        x1 := x1 + m_TwoPI;
-      end;
+    if ACount = 0 then begin
+      Result := 0;
+      Exit;
     end;
 
-    dx := x2 - x1;
-    dy := y2 - y1;
-
-    if Abs(dy) > cThresh then begin
-      // account for different latitudes y1, y2
-      area := area + dx * ( m_Qp - ( Qbar2 - Qbar1 ) / dy );
-    end else begin
-      // latitudes y1, y2 are (nearly) identical
-      area := area + dx * ( m_Qp - getQ( ( y1 + y2 ) / 2.0 ) );
-    end;
-
-    Inc(VCount);
-    if VDoAbortCheck and (VCount mod 1024 = 0) then begin
-      if ANotifier.IsOperationCanceled(AOperationID) then begin
-        Result := NAN;
+    {$IFDEF ENABLE_COORD_RANGE_CHECK}
+    for i := 0 to ACount - 1 do begin
+      if IsNan(APoints[i].x) or IsNan(APoints[i].y) or
+         IsInfinite(APoints[i].x) or IsInfinite(APoints[i].y)
+      then begin
+        Result := NaN;
         Exit;
       end;
     end;
-  end;
+    {$ENDIF}
 
-  area := area * m_AE;
-  if area < 0 then begin
-    area := -area;
-  end;
+    if not FIsEllipsoid then begin
+      Result := ComputePolygonFlatArea(APoints, ACount, ANotifier, AOperationID);
+      Exit;
+    end;
 
-  // kludge - if polygon circles the south pole the area will be
-  // computed as if it cirlced the north pole. The correction is
-  // the difference between total surface area of the earth and
-  // the "north pole" area.
-  if area > m_E then begin
-    area := m_E;
+    n := ACount;
+
+    x2 := DegToRad(APoints[n - 1].x);
+
+    {$IFDEF ENABLE_COORD_RANGE_CHECK}
+    y2 := DegToRad(EnsureRange(APoints[n - 1].y, -90, 90));
+    {$ELSE}
+    y2 := DegToRad(APoints[n - 1].y);
+    {$ENDIF}
+
+    Qbar2 := GetQbar(y2);
+
+    area := 0;
+
+    for i := 0 to n - 1 do begin
+      x1 := x2;
+      y1 := y2;
+      Qbar1 := Qbar2;
+
+      x2 := DegToRad(APoints[i].x);
+
+      {$IFDEF ENABLE_COORD_RANGE_CHECK}
+      y2 := DegToRad(EnsureRange(APoints[i].y, -90, 90));
+      {$ELSE}
+      y2 := DegToRad(APoints[i].y);
+      {$ENDIF}
+
+      Qbar2 := GetQbar(y2);
+
+      if x1 > x2 then begin
+        while x1 - x2 > Pi do begin
+          x2 := x2 + m_TwoPI;
+        end;
+      end else if x2 > x1 then begin
+        while x2 - x1 > Pi do begin
+          x1 := x1 + m_TwoPI;
+        end;
+      end;
+
+      dx := x2 - x1;
+      dy := y2 - y1;
+
+      if Abs(dy) > cThresh then begin
+        // account for different latitudes y1, y2
+        area := area + dx * ( m_Qp - ( Qbar2 - Qbar1 ) / dy );
+      end else begin
+        // latitudes y1, y2 are (nearly) identical
+        area := area + dx * ( m_Qp - GetQ( ( y1 + y2 ) / 2.0 ) );
+      end;
+
+      if Assigned(ANotifier) and (i mod 1024 = 1023) then begin
+        if ANotifier.IsOperationCanceled(AOperationID) then begin
+          Result := NaN;
+          Exit;
+        end;
+      end;
+    end;
+
+    area := area * m_AE;
+    if area < 0 then begin
+      area := -area;
+    end;
+
+    // kludge - if polygon circles the south pole the area will be computed as
+    // if it circled the north pole. The correction is the difference between
+    // total surface area of the earth and the "north pole" area.
+    if area > m_E then begin
+      area := m_E;
+    end;
+    if area > m_E / 2 then begin
+      area := m_E - area;
+    end;
+
+    Result := area;
+
+  {$IFDEF DEBUG}
+  finally
+    FComputeCounter.FinishOperation(VCounterContext);
   end;
-  if area > m_E / 2 then begin
-    area := m_E - area;
-  end;
-  Result := area;
+  {$ENDIF}
 end;
 
 function TPolygonAreaCalculator.ComputePolygonFlatArea(
   const APoints: PDoublePointArray;
   const ACount: Integer;
-  const ANotifier: INotifierOperation = nil;
-  const AOperationID: Integer = 0
+  const ANotifier: INotifierOperation;
+  const AOperationID: Integer
 ): Double;
 var
-  area: Double;
   i: Integer;
-  VCount: Integer;
-  VDoAbortCheck: Boolean;
+  area: Double;
 begin
-  VCount := 0;
-  VDoAbortCheck := Assigned(ANotifier);
-
   // Normal plane area calculations.
   area := 0;
   for i := 0 to ACount - 1 do begin
+    // Using 'mod ACount', so that we always end with the starting point and thus close the polygon.
     area := area + APoints[i].x * APoints[(i + 1) mod ACount].y - APoints[(i + 1) mod ACount].x * APoints[i].y;
 
-    Inc(VCount);
-    if VDoAbortCheck and (VCount mod 1024 = 0) then begin
+    if Assigned(ANotifier) and (i mod 1024 = 1023) then begin
       if ANotifier.IsOperationCanceled(AOperationID) then begin
-        Result := NAN;
+        Result := NaN;
         Exit;
       end;
     end;

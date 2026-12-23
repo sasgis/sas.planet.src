@@ -69,7 +69,7 @@ end;
 
 procedure TestTEnumDoublePointClipByLeftBorder.AllPointsIn;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -94,7 +94,7 @@ end;
 
 procedure TestTEnumDoublePointClipByLeftBorder.AllPointsOut;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -111,7 +111,7 @@ end;
 
 procedure TestTEnumDoublePointClipByLeftBorder.FirstPointOnLine;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -136,7 +136,7 @@ end;
 
 procedure TestTEnumDoublePointClipByLeftBorder.FirstPointOut;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -161,7 +161,7 @@ end;
 
 procedure TestTEnumDoublePointClipByLeftBorder.LastPointOnLine;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -186,7 +186,7 @@ end;
 
 procedure TestTEnumDoublePointClipByLeftBorder.LastPointOut;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -211,7 +211,7 @@ end;
 
 procedure TestTEnumDoublePointClipByLeftBorder.TwoPointsIn;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -236,7 +236,7 @@ end;
 
 procedure TestTEnumDoublePointClipByLeftBorder.SecondPointOnLine;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -258,7 +258,7 @@ end;
 
 procedure TestTEnumDoublePointClipByLeftBorder.SecondPointOut;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -284,7 +284,7 @@ end;
 
 procedure TestTEnumDoublePointClipByRect.ClosedAllPointsAround;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -312,7 +312,7 @@ end;
 
 procedure TestTEnumDoublePointClipByRect.ClosedAllPointsOut;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -329,7 +329,7 @@ end;
 
 procedure TestTEnumDoublePointClipByRect.ClosedFirstPointOut;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -356,7 +356,7 @@ end;
 
 procedure TestTEnumDoublePointClipByRect.ClosedSecondPointOut;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin

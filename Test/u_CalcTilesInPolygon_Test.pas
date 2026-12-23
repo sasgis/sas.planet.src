@@ -42,6 +42,7 @@ uses
   u_GeometryProjectedFactory,
   u_GeometryFunc,
   u_InternalPerformanceCounterFake,
+  u_GeoCalcConfig,
   u_DatumFactory;
 
 { TestCalcTilesInPolygon }
@@ -60,7 +61,7 @@ begin
       THashFunctionCityHash.Create,
       TInternalPerformanceCounterFake.Create
     );
-  VDatumFactory := TDatumFactory.Create(VHashFunction);
+  VDatumFactory := TDatumFactory.Create(VHashFunction, TGeoCalcConfig.Create);
   VProjectionTypeFactory :=
     TProjectionTypeFactorySimple.Create(
       VHashFunction,

@@ -476,13 +476,19 @@
         <DCCReference Include="Src\GPS\u_GpsTrackRecorder.pas"/>
         <DCCReference Include="Src\GeoCalc\i_DistanceCalculator.pas"/>
         <DCCReference Include="Src\GeoCalc\i_GeoCalc.pas"/>
+        <DCCReference Include="Src\GeoCalc\i_GeoCalcCache.pas"/>
         <DCCReference Include="Src\GeoCalc\i_GeoCalcConfig.pas"/>
+        <DCCReference Include="Src\GeoCalc\i_GeoCalcPerformanceCounters.pas"/>
         <DCCReference Include="Src\GeoCalc\i_PolygonAreaCalculator.pas"/>
         <DCCReference Include="Src\GeoCalc\u_DistanceCalculatorByGeographicLib.pas"/>
         <DCCReference Include="Src\GeoCalc\u_DistanceCalculatorByVincentyAlgorithm.pas"/>
         <DCCReference Include="Src\GeoCalc\u_GeoCalc.pas"/>
+        <DCCReference Include="Src\GeoCalc\u_GeoCalcCache.pas"/>
         <DCCReference Include="Src\GeoCalc\u_GeoCalcConfig.pas"/>
+        <DCCReference Include="Src\GeoCalc\u_GeoCalcPerformanceCounters.pas"/>
         <DCCReference Include="Src\GeoCalc\u_PolygonAreaCalculator.pas"/>
+        <DCCReference Include="Src\GeoCalc\u_PolygonAreaCalculatorByGeographicLib.pas"/>
+        <DCCReference Include="Src\GeoCalc\u_PolygonAreaCalculatorWithSelfIntersectionsFix.pas"/>
         <DCCReference Include="Src\GeoCoder\c_GeoCoderGUIDSimple.pas"/>
         <DCCReference Include="Src\GeoCoder\i_GeoCoder.pas"/>
         <DCCReference Include="Src\GeoCoder\i_GeoCoderConfig.pas"/>
@@ -1566,6 +1572,10 @@
         <DCCReference Include="Src\Settings\fr_GPSDeviceReplay.pas">
             <Form>frGPSDeviceReplay</Form>
             <FormType>dfm</FormType>
+            <DesignClass>TFrame</DesignClass>
+        </DCCReference>
+        <DCCReference Include="Src\Settings\fr_GeoCalc.pas">
+            <Form>frGeoCalc</Form>
             <DesignClass>TFrame</DesignClass>
         </DCCReference>
         <DCCReference Include="Src\Settings\fr_GeoCoderApiKey.pas">

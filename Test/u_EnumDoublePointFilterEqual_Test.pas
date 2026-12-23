@@ -48,7 +48,7 @@ end;
 
 procedure TestTEnumDoublePointFilterEqual.DeleteThreePoints;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -67,7 +67,7 @@ end;
 
 procedure TestTEnumDoublePointFilterEqual.DeleteTwoPoints;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -88,7 +88,7 @@ end;
 
 procedure TestTEnumDoublePointFilterEqual.NoPoints;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -99,7 +99,7 @@ end;
 
 procedure TestTEnumDoublePointFilterEqual.OnePoint;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -115,7 +115,7 @@ end;
 
 procedure TestTEnumDoublePointFilterEqual.SimpleIfNeedDeletePoint;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -135,7 +135,7 @@ end;
 
 procedure TestTEnumDoublePointFilterEqual.SimpleIfNoDeletePoint;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -160,7 +160,7 @@ end;
 
 procedure TestTEnumDoublePointFilterEqual.TwoLines;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin
@@ -188,7 +188,7 @@ end;
 
 procedure TestTEnumDoublePointFilterEqual.WithEmtyAtEnd;
 var
-  VData: array of TDoublePoint;
+  VData: TDoublePointDynArray;
   VTestEnum: IEnumDoublePoint;
   VPoint: TDoublePoint;
 begin

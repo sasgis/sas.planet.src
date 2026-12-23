@@ -34,6 +34,7 @@ uses
   i_ProjectionSetFactory,
   u_TileRequest,
   u_LanguageManager,
+  u_GeoCalcConfig,
   u_DatumFactory,
   u_HashFunctionByImpl,
   u_HashFunctionCRC64,
@@ -56,7 +57,7 @@ begin
   end;
 
   VHashFunction := THashFunctionByImpl.Create(THashFunctionCRC64.Create as IHashFunctionImpl);
-  VDatumFactory := TDatumFactory.Create(VHashFunction);
+  VDatumFactory := TDatumFactory.Create(VHashFunction, TGeoCalcConfig.Create);
   VProjectionSetFactory := TProjectionSetFactorySimple.Create(VHashFunction, VDatumFactory);
 
   FProjectionSet := VProjectionSetFactory.GetProjectionSetByCode(CGoogleProjectionEPSG, CTileSplitQuadrate256x256);

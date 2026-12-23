@@ -48,6 +48,7 @@ uses
   i_SensorList,
   i_FavoriteMapSetHelper,
   i_GeoCoderConfig,
+  i_GeoCalcConfig,
   u_ShortcutManager,
   u_CommonFormAndFrameParents,
   frm_FavoriteMapSetEditor,
@@ -55,6 +56,7 @@ uses
   fr_GeoCoderApiKey,
   fr_MapsList,
   fr_GPSConfig,
+  fr_GeoCalc,
   fr_PathSelect,
   fr_CacheTypeList,
   fr_ShortCutList;
@@ -78,6 +80,7 @@ type
     TrBarContrast: TTrackBar;
     LabelContrast: TLabel;
     tsGPS: TTabSheet;
+    tsGeoCalc: TTabSheet;
     lblResizeMethod: TLabel;
     cbbResizeMethod: TComboBox;
     MiniMapAlphaEdit: TSpinEdit;
@@ -292,6 +295,7 @@ type
     FfrShortCutList: TfrShortCutList;
     FfrMapsList: TfrMapsList;
     FfrGPSConfig: TfrGPSConfig;
+    FfrGeoCalc: TfrGeoCalc;
     FMainFormConfig: IMainFormConfig;
     FGeoCoderConfig: IGeoCoderConfig;
     FSensorList: ISensorList;
@@ -461,6 +465,11 @@ begin
       False,
       CTileStorageTypeClassAll,
       [tsacRead, tsacUseAsDefault]
+    );
+  FfrGeoCalc :=
+    TfrGeoCalc.Create(
+      ALanguageManager,
+      GState.Config.GeoCalcConfig
     );
 
   // Path tab
@@ -654,6 +663,7 @@ begin
   FfrMapsList.CancelChanges;
   FfrFavoriteMapSetManager.CancelChanges;
   FfrGPSConfig.CancelChanges;
+  FfrGeoCalc.CancelChanges;
   Close;
 end;
 
@@ -691,6 +701,11 @@ var
   VConnsPerServer: TConnsPerServerRec;
   VMarksCaptionDrawConfig: ICaptionDrawConfig;
   VCoordRepresentationConfig: ICoordRepresentationConfig;
+  VPrevDistanceAlg: TGeoCalcDistanceAlg;
+  VPrevAreaAlg: TGeoCalcAreaAlg;
+  VPrevFixSelfIntersections: Boolean;
+  VPrevUseCache: Boolean;
+  VPrevCacheMaxEntries: Integer;
 begin
   VNeedReboot := False;
 
@@ -936,6 +951,23 @@ begin
   FfrFavoriteMapSetManager.ApplyChanges;
   FfrGPSConfig.ApplyChanges;
 
+  // GeoCalc tab
+  var VGeoCalcConfig := GState.Config.GeoCalcConfig;
+  VPrevDistanceAlg := VGeoCalcConfig.DistanceAlg;
+  VPrevAreaAlg := VGeoCalcConfig.AreaAlg;
+  VPrevFixSelfIntersections := VGeoCalcConfig.FixSelfIntersections;
+  VPrevUseCache := VGeoCalcConfig.UseCache;
+  VPrevCacheMaxEntries := VGeoCalcConfig.CacheMaxEntries;
+
+  FfrGeoCalc.ApplyChanges;
+
+  VNeedReboot := VNeedReboot or
+    (VGeoCalcConfig.DistanceAlg <> VPrevDistanceAlg) or
+    (VGeoCalcConfig.AreaAlg <> VPrevAreaAlg) or
+    (VGeoCalcConfig.FixSelfIntersections <> VPrevFixSelfIntersections) or
+    (VGeoCalcConfig.UseCache <> VPrevUseCache) or
+    (VGeoCalcConfig.CacheMaxEntries <> VPrevCacheMaxEntries);
+
   // Search tab
   if FfrGoogleApiKey.Value <> FGeoCoderConfig.GoogleApiKey then begin
     FGeoCoderConfig.GoogleApiKey := FfrGoogleApiKey.Value;
@@ -966,6 +998,7 @@ begin
   FreeAndNil(FfrMapsList);
   FreeAndNil(FfrFavoriteMapSetManager);
   FreeAndNil(FfrGPSConfig);
+  FreeAndNil(FfrGeoCalc);
   FreeAndNil(FfrCacheTypesList);
 
   FreeAndNil(FfrMapPathSelect);
@@ -1053,6 +1086,9 @@ begin
 
   FfrGPSConfig.Parent := tsGPS;
   FfrGPSConfig.Init;
+
+  FfrGeoCalc.Parent := tsGeoCalc;
+  FfrGeoCalc.Init;
 
   // Search tab
   FfrGoogleApiKey.Value := FGeoCoderConfig.GoogleApiKey;
