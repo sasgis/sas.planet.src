@@ -95,6 +95,7 @@ type
 
 type
   IMapSelectFrameBuilder = interface
+    ['{AA4F164D-B7F5-4D33-A608-E6CACB1FA1DE}']
     function Build(
       const AMapSelectFilter: TMapSelectFilter;
       const ANoItemAdd: Boolean;

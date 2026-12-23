@@ -30,6 +30,7 @@ uses
 
 type
   IReadWriteStateInternalByOther = interface(IReadWriteStateChangeble)
+    ['{C2972FDD-0F15-4B43-896F-0054FC2B87F4}']
     procedure SetOther(const AState: IReadWriteStateChangeble);
   end;
 

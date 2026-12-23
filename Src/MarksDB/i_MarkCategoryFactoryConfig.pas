@@ -29,7 +29,7 @@ uses
 
 type
   IMarkCategoryFactoryConfig = interface(IConfigDataElement)
-    ['{5F3F4E37-FF16-4DC6-8A37-ADB30868C2DA}']
+    ['{516C1556-0AF2-47D2-91D5-CA6A5697EDB0}']
     function GetDefaultName: IStringConfigDataElement;
     property DefaultName: IStringConfigDataElement read GetDefaultName;
 

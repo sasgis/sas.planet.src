@@ -28,7 +28,7 @@ uses
 
 type
   IMapZoomingConfig = interface(IConfigDataElement)
-    ['{A322104E-A247-4EB3-83F6-C897F64E764C}']
+    ['{0C89AAFC-6CCE-4DBD-8DDE-58DB44CD8B68}']
     // Фиксировать центр изменения масштаба под курсором мыши
     function GetZoomingAtMousePos: Boolean;
     procedure SetZoomingAtMousePos(AValue: Boolean);

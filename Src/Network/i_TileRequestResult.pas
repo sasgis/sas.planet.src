@@ -36,7 +36,7 @@ type
   end;
 
   ITileRequestResultCanceled = interface(ITileRequestResult)
-    ['{2A22DD2C-6D70-4F27-AC7F-FB5ADB66B5A6}']
+    ['{9A58A5C7-4C59-42B5-9977-104E3D5788CE}']
   end;
 
   ITileRequestResultOk = interface(ITileRequestResult)

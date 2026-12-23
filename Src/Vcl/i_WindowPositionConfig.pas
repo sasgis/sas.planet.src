@@ -29,7 +29,7 @@ uses
 
 type
   IWindowPositionConfig = interface(IConfigDataElement)
-    ['{BD5C5719-02CB-4364-A670-B1DD75A5BAEE}']
+    ['{1FBB32DF-D405-4C71-A60B-F69472468483}']
     function GetBoundsRect: TRect;
     property BoundsRect: TRect read GetBoundsRect;
     procedure SetWindowPosition(const ARect: TRect);

@@ -49,7 +49,7 @@ uses
 
 type
   IRegionProcessParamsFrameOruxMapsSQLiteExport = interface(IRegionProcessParamsFrameBase)
-    ['{AF048EAA-5AE3-45CD-94FD-443DFCB580B6}']
+    ['{9FE219F7-CBF3-4BB6-8B3C-D4421EC8E3D0}']
     function GetDirectTilesCopy: Boolean;
     property DirectTilesCopy: Boolean read GetDirectTilesCopy;
 

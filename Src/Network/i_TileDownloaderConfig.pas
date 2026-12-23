@@ -66,7 +66,7 @@ type
   end;
 
   ITileDownloaderConfig = interface(IConfigDataElement)
-    ['{FECD40CF-A0AF-479A-8CCC-E3363037773E}']
+    ['{1D2F28FC-233C-4726-B7F4-ABD2E7753892}']
     function GetInetConfigStatic: IInetConfigStatic;
     property InetConfigStatic: IInetConfigStatic read GetInetConfigStatic;
 

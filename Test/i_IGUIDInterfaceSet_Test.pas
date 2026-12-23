@@ -30,6 +30,7 @@ uses
 
 type
   ISimple = interface(IInterface)
+    ['{2C30EC98-15C0-49AE-8F5D-8C0AFBFB99CA}']
     function GetGUID(): TGUID;
     function GetCounter(): integer;
     property Counter: integer read GetCounter;

@@ -28,6 +28,7 @@ uses
 
 type
   IUseTilePrevZoomTileConfigStatic = interface
+    ['{A6C51F62-7465-4629-BB45-3CD61875911F}']
     function GetUsePrevZoomAtMap: Boolean;
     property UsePrevZoomAtMap: Boolean read GetUsePrevZoomAtMap;
 

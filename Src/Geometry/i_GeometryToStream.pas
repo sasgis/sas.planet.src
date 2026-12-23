@@ -29,7 +29,7 @@ uses
 
 type
   IGeometryPointsToStream = interface
-    ['{BAA3E867-B9F1-4F32-B7A2-747A7170ED8A}']
+    ['{3FC1BAAB-E250-46E5-A8D7-BF96C1DD3447}']
     procedure Save(
       const AGeometry: IGeometryLonLat;
       const AStream: TStream

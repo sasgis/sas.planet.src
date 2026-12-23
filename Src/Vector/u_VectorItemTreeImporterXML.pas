@@ -48,6 +48,7 @@ uses
 
 type
   IVectorItemTreeImporterXMLInternal = interface
+    ['{5BF94447-18F7-4EED-8914-FA078096D8C2}']
     function LoadFromStream(
       const AContext: TVectorLoadContext;
       const AStream: TStream

@@ -31,7 +31,7 @@ uses
 
 type
   IHashTileMatrixBuilder = interface
-    ['{805E09A4-7B44-4FFF-BC78-B4D3BBE27990}']
+    ['{FB24CC16-D84B-4033-A650-5497FD510E95}']
     function GetTileRect: ITileRect;
     property TileRect: ITileRect read GetTileRect;
 

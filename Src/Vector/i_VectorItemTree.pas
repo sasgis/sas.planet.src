@@ -28,6 +28,7 @@ uses
 
 type
   IVectorItemTree = interface
+    ['{3A133F85-81C4-4804-8E14-F07DF83AF182}']
     function GetName: string;
     property Name: string read GetName;
 

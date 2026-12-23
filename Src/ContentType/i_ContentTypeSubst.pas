@@ -25,6 +25,7 @@ interface
 
 type
   IContentTypeSubst = interface
+    ['{76702ACA-44F5-47E6-86B9-DE3CD1A2A573}']
     function GetContentType(const ASource: AnsiString): AnsiString;
   end;
 

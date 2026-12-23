@@ -29,6 +29,7 @@ uses
 
 type
   IInternalPerformanceCounterListForDebugOneClass = interface
+    ['{660EF2E5-EE59-4E22-AE9E-0E56199CA281}']
     function GetCounterCreate: IInternalPerformanceCounter;
     property CounterCreate: IInternalPerformanceCounter read GetCounterCreate;
 
@@ -37,6 +38,7 @@ type
   end;
 
   IInternalPerformanceCounterListForDebug = interface
+    ['{4DC6155E-CE87-48EB-B9A0-BF7DD39FFE01}']
     function GetCounterByClass(AClass: TClass): IInternalPerformanceCounterListForDebugOneClass;
     procedure AddStaticDataToList(const AList: IInterfaceListSimple);
   end;

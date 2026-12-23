@@ -29,7 +29,7 @@ uses
 
 type
   IMapVersionRequestChangeable = interface(IChangeable)
-    ['{83EE6BD4-D568-4686-BC61-0BEF508BF199}']
+    ['{637C6F29-AFA2-4F93-8C92-1FE7A4448DBF}']
     function GetStatic: IMapVersionRequest;
   end;
 

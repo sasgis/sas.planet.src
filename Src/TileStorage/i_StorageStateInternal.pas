@@ -29,7 +29,7 @@ uses
 
 type
   IStorageStateInternal = interface(IChangeable)
-    ['{1ABE492B-E945-4921-AA99-709090CF62F5}']
+    ['{8B26C7E7-F554-4446-B5A6-594E829B1C7E}']
     function GetReadAccess: Boolean;
     procedure SetReadAccess(AValue: Boolean);
     property ReadAccess: Boolean read GetReadAccess write SetReadAccess;

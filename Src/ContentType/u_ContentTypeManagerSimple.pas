@@ -44,6 +44,7 @@ uses
 
 type
   IContentTypeManagerBitmapInternal = interface(IContentTypeManagerBitmap)
+    ['{2AF4A5A9-8FDD-4BB2-A0E7-54FD7A9F14E7}']
     function GetLoadPerfCounterList: IInternalPerformanceCounterList;
     property LoadPerfCounterList: IInternalPerformanceCounterList read GetLoadPerfCounterList;
 

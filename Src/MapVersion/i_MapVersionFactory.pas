@@ -42,6 +42,7 @@ type
   end;
 
   IMapVersionFactoryChangeableInternal = interface(IMapVersionFactoryChangeable)
+    ['{B2353B79-B319-40F4-9288-1A5370A1C637}']
     procedure SetFactory(const AValue: IMapVersionFactory);
   end;
 

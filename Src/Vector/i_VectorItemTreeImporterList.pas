@@ -30,7 +30,7 @@ uses
 
 type
   IVectorItemTreeImporterListItem = interface
-    ['{96787244-28A5-4D01-A00B-5F7057132BCB}']
+    ['{FB337A45-374A-49AE-BEAD-459D7858E025}']
     function GetImporter: IVectorItemTreeImporter;
     property Importer: IVectorItemTreeImporter read GetImporter;
 
@@ -42,7 +42,7 @@ type
   end;
 
   IVectorItemTreeImporterListStatic = interface
-    ['{4D9CF72E-DCD2-48AD-890D-9B9627CF457F}']
+    ['{008F8FC6-3BA4-479A-8617-D063169321E0}']
     function GetCount: Integer;
     property Count: Integer read GetCount;
 
@@ -53,7 +53,7 @@ type
   end;
 
   IVectorItemTreeImporterListChangeable = interface(IChangeable)
-    ['{6850E0F8-197F-452F-B46D-239DEA3B452C}']
+    ['{9E9E8788-5BE5-4F6C-9897-071B9FF615A2}']
     function GetStatic: IVectorItemTreeImporterListStatic;
   end;
 

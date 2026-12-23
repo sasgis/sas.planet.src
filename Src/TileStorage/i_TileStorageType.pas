@@ -35,7 +35,7 @@ uses
 
 type
   ITileStorageType = interface
-    ['{EBB122FB-5382-49CA-A265-3BEA89694B0E}']
+    ['{F2D1633E-001F-4AD3-B76C-CCF141D6DF9D}']
     function GetAbilities: ITileStorageTypeAbilities;
     property Abilities: ITileStorageTypeAbilities read GetAbilities;
 

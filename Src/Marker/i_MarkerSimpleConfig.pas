@@ -29,7 +29,7 @@ uses
 
 type
   IMarkerSimpleConfigStatic = interface
-    ['{EBE59B49-48A8-4657-AF1D-9C0951D5AEA9}']
+    ['{7141FBD0-72DB-4429-80A5-8ABC28FB8321}']
     function GetMarkerSize: Integer;
     property MarkerSize: Integer read GetMarkerSize;
 
@@ -41,7 +41,7 @@ type
   end;
 
   IMarkerSimpleConfig = interface(IConfigDataElement)
-    ['{77A05655-3105-400E-90A2-CF24DE062F0A}']
+    ['{1B8EEFF1-7F40-41A3-A012-4326AC561070}']
     function GetMarkerSize: Integer;
     procedure SetMarkerSize(AValue: Integer);
     property MarkerSize: Integer read GetMarkerSize write SetMarkerSize;

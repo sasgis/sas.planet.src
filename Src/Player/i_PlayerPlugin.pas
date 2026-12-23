@@ -37,7 +37,7 @@ type
   end;
 
   IPlayerDLL = interface
-    ['{9E61F3B6-284F-4932-B741-6A3839F45EB3}']
+    ['{ABFA5BD5-17B7-4C28-8F19-8E81F0D4DBB2}']
     function DLLAvailable: Boolean;
     function DLLFunc: Pointer;
     function DLLHandle: THandle;

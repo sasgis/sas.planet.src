@@ -37,7 +37,7 @@ type
   end;
 
   IMapVersionRequestConfig = interface(IConfigDataElement)
-    ['{0D710534-C49F-43BC-8092-A0F5ABB5E107}']
+    ['{930D4E81-8F06-49A7-B8B0-2EA5067E4288}']
     function GetVersion: string;
     procedure SetVersion(const AValue: string);
     property Version: string read GetVersion write SetVersion;

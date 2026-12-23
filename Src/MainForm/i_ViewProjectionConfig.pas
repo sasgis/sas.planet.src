@@ -28,7 +28,7 @@ uses
 
 type
   IViewProjectionConfig = interface(IConfigDataElement)
-    ['{A322104E-A247-4EB3-83F6-C897F64E764C}']
+    ['{EEC8A151-ADDD-4F72-8FFE-2C1B50037697}']
     function GetEPSG: Integer;
     procedure SetEPSG(AValue: Integer);
     property EPSG: Integer read GetEPSG write SetEPSG;

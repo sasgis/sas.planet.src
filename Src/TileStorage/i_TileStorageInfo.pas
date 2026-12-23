@@ -30,6 +30,7 @@ uses
 
 type
   ITileStorageInfo = interface
+    ['{7BB22422-F4AB-46EF-9978-A05AC3AA2E48}']
     function GetTypeAbilities: ITileStorageAbilities;
     function GetForceAbilities: ITileStorageAbilities;
     function GetMainContentType: IContentTypeInfoBasic;

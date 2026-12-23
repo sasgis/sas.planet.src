@@ -32,6 +32,7 @@ uses
 
 type
   IMapTypeSetChangeableSimpleInternal = interface(IMapTypeSetChangeable)
+    ['{031420CF-7C2E-48F8-A4B8-E204AF738DE8}']
     procedure SetStatic(const AValue: IMapTypeSet);
   end;
 

@@ -39,6 +39,7 @@ type
   end;
 
   ISystemTimeProviderInternal = interface(ISystemTimeProvider)
+    ['{A7A38098-C878-4EFB-8C84-2D9E1853D02F}']
     procedure SystemTimeChanged;
   end;
 

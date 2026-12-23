@@ -34,6 +34,7 @@ type
   end;
 
   INotifierInternal = interface(INotifier)
+    ['{006088E7-F271-4F3C-9278-AB0C0C7284A2}']
     procedure Notify(const AMsg: IInterface);
   end;
 

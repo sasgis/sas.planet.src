@@ -31,14 +31,17 @@ uses
 
 type
   IGeometryLonLatMultiPointChangeableInternal = interface(IGeometryLonLatMultiPointChangeable)
+    ['{1239DBCA-E8A4-4074-8B36-230D580C7751}']
     procedure SetPoints(const APoints: IGeometryLonLatMultiPoint);
   end;
 
   IGeometryLonLatLineChangeableInternal = interface(IGeometryLonLatLineChangeable)
+    ['{4B868F05-D22F-4A20-A747-25722BD214FB}']
     procedure SetLine(const ALine: IGeometryLonLatLine);
   end;
 
   IGeometryLonLatPolygonChangeableInternal = interface(IGeometryLonLatPolygonChangeable)
+    ['{588BAA0E-06ED-443D-AB92-7F07CB0AC8F8}']
     procedure SetPolygon(const APolygon: IGeometryLonLatPolygon);
   end;
 

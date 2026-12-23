@@ -444,6 +444,7 @@ type
   Interface to implement if you want to register as a language change listener
 -------------------------------------------------------------------------------}
   IGnuGettextInstanceWhenNewLanguageListener = interface
+    ['{B391110D-16A7-4D95-85BD-4AE0A9D8979E}']
     procedure WhenNewLanguage (const LanguageID:LanguageString);
   end;
 

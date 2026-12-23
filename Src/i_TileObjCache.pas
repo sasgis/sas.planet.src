@@ -52,7 +52,7 @@ type
   end;
 
   ITileObjCacheBitmap = interface
-    ['{B52B38D1-C57C-424C-B85B-AC623A54E7B5}']
+    ['{D8ABEF8F-C8C4-4351-9C9A-8C319D2F1B98}']
     procedure Clear;
     procedure DeleteTileFromCache(
       const AXY: TPoint;

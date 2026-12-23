@@ -28,7 +28,7 @@ uses
 
 type
   ILastResponseInfo = interface(IChangeable)
-    ['{42E58C67-DC1F-4077-8E23-C65785AC3C37}']
+    ['{0344962F-53A6-43CA-8A46-059CF5E8D21D}']
     function GetResponseHead: AnsiString;
     procedure SetResponseHead(const AValue: AnsiString);
     property ResponseHead: AnsiString read GetResponseHead write SetResponseHead;

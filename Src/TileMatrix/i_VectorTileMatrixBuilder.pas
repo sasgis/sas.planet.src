@@ -31,7 +31,7 @@ uses
 
 type
   IVectorTileMatrixBuilder = interface
-    ['{805E09A4-7B44-4FFF-BC78-B4D3BBE27990}']
+    ['{24E5E4C6-7BD3-41F2-AD79-82BCCC527E3A}']
     function GetTileRect: ITileRect;
     property TileRect: ITileRect read GetTileRect;
 

@@ -50,7 +50,7 @@ uses
 
 type
   IRegionProcessParamsFrameRMapsSQLiteExport = interface(IRegionProcessParamsFrameBase)
-    ['{AF048EAA-5AE3-45CD-94FD-443DFCB580B6}']
+    ['{1B9C7C29-CC55-483B-B529-BC206390FE77}']
     function GetForceDropTarget: Boolean;
     property ForceDropTarget: Boolean read GetForceDropTarget;
 

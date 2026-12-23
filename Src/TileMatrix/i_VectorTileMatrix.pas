@@ -31,7 +31,7 @@ uses
 
 type
   IVectorTileMatrix = interface
-    ['{3091D77B-D0B9-433D-B7CC-0D850C720AD5}']
+    ['{8939A567-9E26-4C96-ADEB-C41AE2BE7E3E}']
     function GetHash: THashValue;
     property Hash: THashValue read GetHash;
 

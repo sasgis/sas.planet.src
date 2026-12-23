@@ -37,7 +37,7 @@ type
   PSRWLOCK = ^RTL_SRWLOCK;
 
   ISyncronizerSRWDll = interface
-    ['{D0071030-3989-4438-90E6-935DC4E5DC0E}']
+    ['{72212CEF-0005-4F89-A04C-B59CEE24740D}']
     procedure Initialize(SRWLock: PSRWLOCK);
     procedure AcquireExclusive(SRWLock: PSRWLOCK);
     procedure ReleaseExclusive(SRWLock: PSRWLOCK);

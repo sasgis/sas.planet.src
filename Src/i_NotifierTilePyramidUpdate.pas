@@ -52,6 +52,7 @@ type
   end;
 
   INotifierTilePyramidUpdateInternal = interface(INotifierTilePyramidUpdate)
+    ['{8DA262EF-3661-43C4-83C0-3BFC66967B5A}']
     procedure TileFullUpdateNotify;
     procedure TileUpdateNotify(const ATileKey: ITileKey); overload;
     procedure TileUpdateNotify(

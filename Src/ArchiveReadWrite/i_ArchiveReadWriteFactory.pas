@@ -42,7 +42,7 @@ type
   end;
 
   IArchiveReaderSequentialFactory = interface(IArchiveReaderFactoryBase)
-    ['{EEC4958E-B843-413D-8BAF-30FCC216C577}']
+    ['{8DD9A205-660D-43A8-9D61-AB8143920583}']
     function Build(
       const AFileName: string;
       const AConfig: IArchiveReadConfig = nil
@@ -62,7 +62,7 @@ type
   end;
 
   IArchiveWriterSequentialFactory = interface(IArchiveWriterFactoryBase)
-    ['{F83F0DE4-162C-40C5-AC38-BD131A3D78CB}']
+    ['{D9C16EB4-511A-4AA2-BC0A-739E4A481832}']
     function Build(
       const AFileName: string;
       const AConfig: IArchiveWriteConfig = nil
@@ -84,7 +84,7 @@ type
   end;
 
   IArchiveTypeSequential = interface(IArchiveTypeBase)
-    ['{279A0A59-CF26-4198-980E-385E509F84DF}']
+    ['{A608E371-860F-4568-99E6-D1722C31FC27}']
     function GetReaderFactory: IArchiveReaderSequentialFactory;
     property ReaderFactory: IArchiveReaderSequentialFactory read GetReaderFactory;
 

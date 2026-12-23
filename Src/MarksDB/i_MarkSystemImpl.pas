@@ -32,7 +32,7 @@ uses
 
 type
   IMarkSystemImpl = interface
-    ['{E974C3C0-499C-4BB0-B82E-34D39AFCBA9F}']
+    ['{8B0547CC-DF52-4E2C-9F0E-799A3439C6B8}']
     function GetState: IReadWriteStateChangeble;
     property State: IReadWriteStateChangeble read GetState;
 

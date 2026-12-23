@@ -32,10 +32,12 @@ uses
 
 type
   IFreeObjectProcedure = interface
+    ['{ABEAFEB5-0A32-4BCE-998F-07E5C234D51F}']
     function IsNeedDestroyObject(AObject: TObjectFromPoolAbstract): Boolean;
   end;
 
   IFreeObjectProcedureInternal = interface(IFreeObjectProcedure)
+    ['{03D38035-D7A9-4186-8975-DEF0872003B2}']
     procedure Disable;
   end;
 

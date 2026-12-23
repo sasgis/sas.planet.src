@@ -39,6 +39,7 @@ type
   end;
 
   INotifierLonLatRectUpdateInternal = interface
+    ['{A013100B-818F-482A-9533-F84AA5DA152C}']
     procedure RectUpdateNotify(const ARect: ILonLatRect); stdcall; overload;
     procedure RectUpdateNotify(const ARect: TDoubleRect); stdcall; overload;
   end;

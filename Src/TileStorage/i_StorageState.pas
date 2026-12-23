@@ -48,7 +48,7 @@ type
   end;
 
   IStorageStateChangeble = interface(IChangeable)
-    ['{6202AB73-00A2-4711-87F4-D195CEFD9C3F}']
+    ['{9529ADB6-369F-4F4D-BFD3-3A0A16124082}']
     function GetStatic: IStorageStateStatic;
   end;
 

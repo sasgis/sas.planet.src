@@ -80,7 +80,7 @@ type
   end;
 
   ISensorPosition = interface(ISensor)
-    ['{43055AE6-0FBA-47C8-B015-151BC383A7C5}']
+    ['{60B351F3-6A3B-452E-B22B-9AACEA7EDAEC}']
     function GetValue: TDoublePoint;
   end;
 

@@ -34,6 +34,7 @@ type
   end;
 
   INotifierTimeInternal = interface(INotifierTime)
+    ['{A692DC0E-371A-4F22-BFA1-7EB458046E67}']
     procedure Notify(const ANow: Cardinal);
   end;
 

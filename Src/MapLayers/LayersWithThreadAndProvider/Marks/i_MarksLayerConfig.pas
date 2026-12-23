@@ -31,6 +31,7 @@ uses
 
 type
   IMarksLayerConfig = interface(IConfigDataElement)
+    ['{CA4C0653-47A1-46EB-982E-D4C1F3928582}']
     function GetMarksShowConfig: IUsedMarksConfig;
     property MarksShowConfig: IUsedMarksConfig read GetMarksShowConfig;
 

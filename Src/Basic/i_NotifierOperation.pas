@@ -40,6 +40,7 @@ type
   end;
 
   INotifierOperationInternal = interface(INotifierOperation)
+    ['{112397B9-5BF1-4A23-8500-90F715DEA8BC}']
     procedure NextOperation(const AMsg: IInterface = nil);
   end;
 
@@ -53,6 +54,7 @@ type
   end;
 
   INotifierOneOperationInternal = interface(INotifierOneOperation)
+    ['{482A26B2-2E25-4193-A1BF-B50BE8504DD1}']
     procedure ExecuteOperation(const AMsg: IInterface = nil);
   end;
 

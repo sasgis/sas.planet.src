@@ -28,6 +28,7 @@ uses
 
 type
   IMapVersionRequest = interface
+    ['{B3E6C934-8B70-40AF-9E29-50CD46D1F1F7}']
     function GetBaseVersion: IMapVersionInfo;
     property BaseVersion: IMapVersionInfo read GetBaseVersion;
 
