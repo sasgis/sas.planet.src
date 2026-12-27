@@ -53,9 +53,10 @@ type
     function _GetFromRuntimeList(AIndex: Integer): IMarkPicture;
     function _TryAddToRuntimeList(const AValue: string): Integer;
   private
-    { IMarkPictureList }
+    { IMarkPictureListInternal }
     procedure LoadList;
-
+  private
+    { IMarkPictureList }
     function GetCount: Integer;
 
     function Get(AIndex: Integer): IMarkPicture;

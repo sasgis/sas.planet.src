@@ -52,10 +52,6 @@ type
 
     function GetBitmapExtList: TContentTypeListByKey;
     function GetBitmapTypeList: TContentTypeListByKey;
-
-    function GetIsBitmapType(const AType: AnsiString): Boolean;
-    function GetBitmapLoaderByFileName(const AFileName: string): IBitmapTileLoader;
-    function GetIsBitmapExt(const AExt: AnsiString): Boolean;
   end;
 
 type
@@ -66,6 +62,7 @@ type
 
     FLoadPerfCounterList: IInternalPerformanceCounterList;
     FSavePerfCounterList: IInternalPerformanceCounterList;
+
     procedure AddByType(
       const AInfo: IContentTypeInfoBitmap;
       const AType: AnsiString
@@ -77,14 +74,15 @@ type
     procedure InitLists(
       const ABitmapTileSaveLoadFactory: IBitmapTileSaveLoadFactory
     );
-
   private
+    { IContentTypeManagerBitmapInternal }
     function GetLoadPerfCounterList: IInternalPerformanceCounterList;
     function GetSavePerfCounterList: IInternalPerformanceCounterList;
 
     function GetBitmapExtList: TContentTypeListByKey;
     function GetBitmapTypeList: TContentTypeListByKey;
-
+  private
+    { IContentTypeManagerBitmap }
     function GetIsBitmapType(const AType: AnsiString): Boolean;
     function GetIsBitmapExt(const AExt: AnsiString): Boolean;
     function GetBitmapLoaderByFileName(const AFileName: string): IBitmapTileLoader;

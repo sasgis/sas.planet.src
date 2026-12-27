@@ -32,8 +32,11 @@ type
   private
     FFactory: IMapVersionFactory;
   private
-    procedure SetFactory(const AValue: IMapVersionFactory);
+    { IMapVersionFactoryChangeable }
     function GetStatic: IMapVersionFactory;
+  private
+    { IMapVersionFactoryChangeableInternal }
+    procedure SetFactory(const AValue: IMapVersionFactory);
   public
     constructor Create(
       const ADefFactory: IMapVersionFactory
@@ -45,7 +48,8 @@ implementation
 { TMapVersionFactoryChangeable }
 
 constructor TMapVersionFactoryChangeable.Create(
-  const ADefFactory: IMapVersionFactory);
+  const ADefFactory: IMapVersionFactory
+);
 begin
   inherited Create;
   FFactory := ADefFactory;

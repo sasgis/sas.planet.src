@@ -40,8 +40,10 @@ type
     FMapTypeSetBuilderFactory: IMapTypeSetBuilderFactory;
     FStatic: IMapTypeSet;
   private
+    { IMapTypeSetChangeable }
     function GetStatic: IMapTypeSet;
   private
+    { IMapTypeSetChangeableSimpleInternal }
     procedure SetStatic(const AValue: IMapTypeSet);
   public
     constructor Create(

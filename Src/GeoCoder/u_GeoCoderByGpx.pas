@@ -51,7 +51,7 @@ type
   private
     FPath: string;
     FCoordToStringConverter: ICoordToStringConverterChangeable;
-    FSystemTimeInternal: ISystemTimeProviderInternal;
+    FSystemTimeProvider: ISystemTimeProvider;
     FVectorGeometryLonLatFactory: IGeometryLonLatFactory;
     FVectorDataFactory: IVectorDataFactory;
     FVectorDataItemMainInfoFactory: IVectorDataItemMainInfoFactory;
@@ -127,7 +127,7 @@ begin
   FVectorDataItemMainInfoFactory := AVectorDataItemMainInfoFactory;
   FPath := APath;
   FCoordToStringConverter := AValueToStringConverter;
-  FSystemTimeInternal := TSystemTimeProvider.Create;
+  FSystemTimeProvider := TSystemTimeProvider.Create;
 end;
 
 function ItemExist(
@@ -251,7 +251,7 @@ begin
   VDateTime := VDate + VTime;
   if VDateTime <> 0 then begin
     if VTime <> 0 then
-      VDateTime := FSystemTimeInternal.LocalTimeToUTC(VDateTime);  // make UTC time to search in files
+      VDateTime := FSystemTimeProvider.LocalTimeToUTC(VDateTime);  // make UTC time to search in files
     VFormatSettings.ShortDateFormat := 'yyyy-mm-dd"T"hh:nn:ss"Z"';
     VStrDateTime := DateTimeToStrA(VDateTime, VFormatSettings);
     AStrDateTime := Copy(string(VStrDateTime),0,20); //cut last space from DateTimeToStr
@@ -401,7 +401,7 @@ begin
 
                     if VTrksegSubNode.ChildNodes.FindNode('time') <> nil then begin
                       VStrDateTime := VTrksegSubNode.ChildNodes.FindNode('time').Text;
-                      VStrDate := DateTimeToStr(FSystemTimeInternal.UTCToLocalTime(ISOToDateTime(VStrDateTime)));
+                      VStrDate := DateTimeToStr(FSystemTimeProvider.UTCToLocalTime(ISOToDateTime(VStrDateTime)));
                       VAttribNode := VTrksegSubNode.GetAttributeNodes;
 
                       if (ADateTime = VStrDateTime) or (Pos(ADateTime, VStrDateTime) <> 0) then begin
@@ -516,7 +516,7 @@ begin
           if VPlacemarkNode.ChildNodes.FindNode('time') <> nil then begin
             VStrDateTime := VPlacemarkNode.ChildNodes.FindNode('time').Text; // '2015-12-02T08:54:43';
             if VDesc <> '' then VDesc := VDesc + sLineBreak;
-            VDesc := VDesc + 'DateTime: ' + DateTimeToStr(FSystemTimeInternal.UTCToLocalTime(ISOToDateTime(VStrDateTime)));;
+            VDesc := VDesc + 'DateTime: ' + DateTimeToStr(FSystemTimeProvider.UTCToLocalTime(ISOToDateTime(VStrDateTime)));;
           end;
 
           VIsFound := VIsFound or (Pos(VSearch, AnsiUpperCase(VDesc)) > 0); // search by Description
@@ -603,7 +603,7 @@ begin
                       if VStrDate = '' then begin
                         if VTrksegSubNode.ChildNodes.FindNode('time') <> nil then begin
                           VStrDateTime := VTrksegSubNode.ChildNodes.FindNode('time').Text;
-                          VStrDate := DateTimeToStr(FSystemTimeInternal.UTCToLocalTime(ISOToDateTime(VStrDateTime)));
+                          VStrDate := DateTimeToStr(FSystemTimeProvider.UTCToLocalTime(ISOToDateTime(VStrDateTime)));
                         end;
                       end;
                       VPointsAggregator.Add(VPoint);

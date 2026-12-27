@@ -37,7 +37,6 @@ type
     function GetIsBitmapExt(const AExt: AnsiString): Boolean;
   end;
 
-type
   IContentTypeManager = interface
     ['{157D7F4C-BBBB-4617-A0D1-250D066B4C2C}']
     function GetInfo(const AType: AnsiString): IContentTypeInfoBasic;
@@ -50,7 +49,6 @@ type
     function GetConverter(const ATypeSource, ATypeTarget: AnsiString): IContentConverter;
     function GetKnownExtList: IStringListStatic;
   end;
-
 
 implementation
 
