@@ -82,19 +82,21 @@ begin
 end;
 
 function TSunCalcDataProviderChangeable.CreateStatic: IInterface;
+var
+  VStatic: ISunCalcDataProvider;
 begin
   case FProviderType of
-    scdpSun  : Result := TSunCalcDataProviderSun.Create;
-    scdpMoon : Result := TSunCalcDataProviderMoon.Create;
+    scdpSun  : VStatic := TSunCalcDataProviderSun.Create;
+    scdpMoon : VStatic := TSunCalcDataProviderMoon.Create;
   else
-    Assert(False);
-    Result := nil;
+    raise Exception.CreateFmt('%s: Unexpected provider type value: %d', [Self.ClassName, Integer(FProviderType)]);
   end;
+  Result := VStatic;
 end;
 
 function TSunCalcDataProviderChangeable.GetStatic: ISunCalcDataProvider;
 begin
-  Result := GetStaticInternal as ISunCalcDataProvider;
+  Result := ISunCalcDataProvider(GetStaticInternal);
 end;
 
 procedure TSunCalcDataProviderChangeable.OnConfigChange;

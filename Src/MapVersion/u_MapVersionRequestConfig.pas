@@ -110,8 +110,11 @@ begin
 end;
 
 function TMapVersionRequestConfig.CreateStatic: IInterface;
+var
+  VStatic: IMapVersionRequestConfigStatic;
 begin
-  Result := IMapVersionRequestConfigStatic(TMapVersionRequestConfigStatic.Create(FVersion, FShowOtherVersions));
+  VStatic := TMapVersionRequestConfigStatic.Create(FVersion, FShowOtherVersions);
+  Result := VStatic;
 end;
 
 procedure TMapVersionRequestConfig.DoReadConfig(const AConfigData: IConfigDataProvider);

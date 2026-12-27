@@ -214,7 +214,7 @@ end;
 
 function TExportMarks2KMLConfig.GetStatic: IExportMarks2KMLConfigStatic;
 begin
-  Result := Self.GetStaticInternal as IExportMarks2KMLConfigStatic;
+  Result := IExportMarks2KMLConfigStatic(GetStaticInternal);
 end;
 
 function TExportMarks2KMLConfig.GetUseAbsPathToIcon: Boolean;
