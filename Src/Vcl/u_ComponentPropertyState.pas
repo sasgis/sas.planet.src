@@ -35,7 +35,6 @@ uses
 
 type
   ICustomPropertiesFilterInternal = interface(ICustomPropertiesFilter)
-    ['{9BB718FF-26C0-4C17-9E91-7452BAADA3F4}']
     procedure Include(const AComponentName: string; const AProperties: TStringDynArray);
     procedure Exclude(const AComponentName: string; const AProperties: TStringDynArray);
     procedure ExcludeAll(const AComponentName: string);

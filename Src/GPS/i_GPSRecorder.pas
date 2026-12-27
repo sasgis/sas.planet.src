@@ -52,7 +52,6 @@ type
   end;
 
   IGpsTrackRecorderInternal = interface(IGpsTrackRecorder)
-    ['{35417622-07E4-4E33-866C-386A28723DD4}']
     procedure AddPoint(const APosition: IGPSPosition);
     procedure AddEmptyPoint;
     procedure Save;
@@ -98,7 +97,6 @@ type
   end;
 
   IGPSRecorderInternal = interface(IGPSRecorder)
-    ['{FDE5EA29-C9DC-4A61-A5DA-509E6F14E1C2}']
     procedure AddPoint(const APosition: IGPSPosition);
     procedure AddEmptyPoint;
     procedure Save;

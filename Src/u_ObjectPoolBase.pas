@@ -37,7 +37,6 @@ type
   end;
 
   IFreeObjectProcedureInternal = interface(IFreeObjectProcedure)
-    ['{03D38035-D7A9-4186-8975-DEF0872003B2}']
     procedure Disable;
   end;
 

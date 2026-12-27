@@ -33,7 +33,6 @@ type
   end;
 
   IMarkOnMapEditProviderInternal = interface(IMarkOnMapEditProvider)
-    ['{D81A6EA4-E7EC-45B8-84BE-65985F68E473}']
     procedure SetEnabled(const AValue: Boolean);
   end;
 

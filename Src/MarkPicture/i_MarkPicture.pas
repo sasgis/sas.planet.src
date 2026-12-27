@@ -61,7 +61,6 @@ type
   end;
 
   IMarkPictureListInternal = interface(IMarkPictureList)
-    ['{97E01615-372D-4FCD-A7D8-99272D820D15}']
     procedure LoadList;
   end;
 
